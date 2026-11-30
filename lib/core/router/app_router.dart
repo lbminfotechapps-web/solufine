@@ -1014,9 +1014,15 @@ class AppRouter {
         path: dealrFollowUpAddNew,
         name: 'dealrFollowUpAddNew',
         builder: (context, state) {
-          final dealerId = state.extra is String ? state.extra as String : '';
-          final dealerName = state.extra is String ? state.extra as String : '';
-          return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerName);
+          final extra = state.extra;
+          if (extra case (
+            dealerId: final String id,
+            dealerName: final String name,
+          )) {
+            return AddDealerVisitPage(dealerId: id, dealerName: name);
+          }
+          final dealerId = extra is String ? extra : '';
+          return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerId);
         },
       ),
 
