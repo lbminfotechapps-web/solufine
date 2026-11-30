@@ -27,6 +27,7 @@ import 'package:solufine/features/assigntask/presentation/pages/assigned_task_li
 import 'package:solufine/features/marketing/other_activity_near_dealer/presentation/pages/dealer_activity_page.dart';
 import 'package:solufine/features/marketing/success_story/presentation/bloc/success_story_bloc.dart';
 import 'package:solufine/features/marketing/success_story/presentation/pages/success_story_page.dart';
+import 'package:solufine/features/quiz/presentation/pages/quiz_answer_list.dart';
 import 'package:solufine/features/reports/domain/entities/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/target_summary_page.dart';
@@ -236,6 +237,7 @@ class AppRouter {
 
   static const String productanalysisreport = '/productanalysisreport';
   static const String quizArticals = '/quizArticals';
+  static const String quizAnswerList = '/quizAnswerList';
 
   static final GoRouter router = GoRouter(
     navigatorKey: navigatorKey,
@@ -1141,6 +1143,13 @@ class AppRouter {
           );
         },
       ),
+   GoRoute(
+  path: quizAnswerList,
+  name: 'quizAnswerList',
+  builder: (context, state) {
+    return const QuizAnswerList();
+  },
+),
 
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

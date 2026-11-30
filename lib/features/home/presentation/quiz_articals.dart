@@ -9,12 +9,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
 import 'package:solufine/core/api_constant/api_client.dart';
+import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 import 'package:solufine/features/home/doman/home_entity/article_entity.dart';
 
 import 'quick_aceess_bloc/quick_acess_bloc.dart';
 import 'quick_aceess_bloc/quick_access_event.dart';
 import 'quick_aceess_bloc/quick_access_state.dart';
+import 'package:solufine/features/quiz/presentation/pages/quiz_answer_list.dart';
 
 class QuizArticals extends StatelessWidget {
   const QuizArticals({super.key});
@@ -36,28 +38,96 @@ class _ArticlesView extends StatefulWidget {
 }
 
 class _QuizArticalsState extends State<_ArticlesView> {
+  int? _loginUserId;
+  String? _sessionError;
+  bool _isLoadingSession = false;
+
   @override
   void initState() {
     super.initState();
     _getArticles();
   }
 
-  void _getArticles() {
-    context.read<QuickAcessBloc>().add(GetArticleEvent());
-  }
+  // Retrieve the logged-in user and load articles.
+ Future<void> _getArticles() async {
+  if (_isLoadingSession) return;
 
-  Future<void> _refreshArticles() async {
-    final bloc = context.read<QuickAcessBloc>();
+  setState(() {
+    _isLoadingSession = true;
+    _sessionError = null;
+  });
 
-    final completion = bloc.stream.firstWhere(
-      (state) =>
-          state.quickAccessStatus == QuickAccessStatus.success ||
-          state.quickAccessStatus == QuickAccessStatus.failure,
+  try {
+    final userData = await SecureStorage.instance.getUserData();
+
+    final userId = int.tryParse(
+      (userData?['user_id'] ?? userData?['userId'] ?? '')
+          .toString()
+          .trim(),
     );
 
-    bloc.add(GetArticleEvent());
-    await completion;
+    if (!mounted) return;
+
+    if (userId == null || userId <= 0) {
+      setState(() {
+        _loginUserId = null;
+        _sessionError = 'Login user ID not found';
+      });
+      return;
+    }
+
+    setState(() => _loginUserId = userId);
+
+    debugPrint('GET ARTICLE USER ID: $userId');
+
+    // CALL GET ARTICLE API
+    context.read<QuickAcessBloc>().add(
+      GetArticleEvent(userId.toString()),
+    );
+
+  } catch (e) {
+    debugPrint('GET ARTICLES ERROR: $e');
+
+    if (!mounted) return;
+
+    setState(() {
+      _sessionError =
+          'Unable to retrieve login details or load articles.';
+    });
+
+  } finally {
+    if (mounted) {
+      setState(() => _isLoadingSession = false);
+    }
   }
+}
+
+  // Reuse the same user ID when refreshing articles.
+Future<void> _refreshArticles() async {
+  final userId = _loginUserId;
+
+  if (userId == null || userId <= 0) {
+    await _getArticles();
+    return;
+  }
+
+  final bloc = context.read<QuickAcessBloc>();
+
+  if (bloc.state.quickAccessStatus ==
+      QuickAccessStatus.loading) {
+    return;
+  }
+
+  final completion = bloc.stream.firstWhere(
+    (state) =>
+        state.quickAccessStatus == QuickAccessStatus.success ||
+        state.quickAccessStatus == QuickAccessStatus.failure,
+  );
+
+  bloc.add(GetArticleEvent(userId.toString()));
+
+  await completion;
+}
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +143,27 @@ class _QuizArticalsState extends State<_ArticlesView> {
 
       body: BlocBuilder<QuickAcessBloc, QuickAccessState>(
         builder: (context, state) {
+          if (_isLoadingSession) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (_sessionError != null) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_sessionError!),
+                  TextButton(onPressed: _getArticles, child: const Text('Retry')),
+                ],
+              ),
+            );
+          }
+
+          final loginUserId = _loginUserId;
+          if (loginUserId == null) {
+            return const Center(child: Text('Login user ID not found'));
+          }
+
           if (state.quickAccessStatus ==
                   QuickAccessStatus.loading ||
               state.quickAccessStatus ==
@@ -126,6 +217,7 @@ class _QuizArticalsState extends State<_ArticlesView> {
               itemBuilder: (context, index) {
                 return _ArticleCard(
                   article: articles[index],
+                  loginUserId: loginUserId,
                 );
               },
             ),
@@ -143,9 +235,13 @@ class _QuizArticalsState extends State<_ArticlesView> {
 class _ArticleCard extends StatelessWidget {
   const _ArticleCard({
     required this.article,
+    required this.loginUserId,
   });
 
   final ArticleEntity article;
+  final int loginUserId;
+  bool get isQuizSubmitted =>
+    article.articlesubmitted.toString().trim() == '1';
 
   String get articleType =>
       article.articleType.trim().toLowerCase();
@@ -597,53 +693,75 @@ class _ArticleCard extends StatelessWidget {
         const SizedBox(height: 10),
 
         // Start Quiz Button
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            height: 34,
-            child: ElevatedButton(
-              onPressed: () {
-                _startQuiz(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.primary,
-                foregroundColor: colors.onPrimary,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                ),
-                minimumSize: Size.zero,
-                tapTargetSize:
-                    MaterialTapTargetSize.shrinkWrap,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7),
-                ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.quiz_outlined,
-                    size: 16,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Start Quiz',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  SizedBox(width: 6),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 15,
-                  ),
-                ],
-              ),
+       // START QUIZ / VIEW QUIZ BUTTON
+Align(
+  alignment: Alignment.centerRight,
+  child: SizedBox(
+    height: 34,
+    child: ElevatedButton(
+      onPressed: () {
+        if (isQuizSubmitted) {
+          _viewQuiz(context);
+        } else {
+          _startQuiz(context, loginUserId);
+        }
+      },
+
+      style: ElevatedButton.styleFrom(
+        backgroundColor: isQuizSubmitted
+            ? Colors.green.shade700
+            : colors.primary,
+
+        foregroundColor: Colors.white,
+        elevation: 0,
+
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+        ),
+
+        minimumSize: Size.zero,
+
+        tapTargetSize:
+            MaterialTapTargetSize.shrinkWrap,
+
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(7),
+        ),
+      ),
+
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isQuizSubmitted
+                ? Icons.visibility_outlined
+                : Icons.quiz_outlined,
+            size: 16,
+          ),
+
+          const SizedBox(width: 6),
+
+          Text(
+            isQuizSubmitted
+                ? 'View Quiz'
+                : 'Start Quiz',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ),
+
+          const SizedBox(width: 6),
+
+          const Icon(
+            Icons.arrow_forward_rounded,
+            size: 15,
+          ),
+        ],
+      ),
+    ),
+  ),
+),
       ],
     ),
   );
@@ -730,14 +848,36 @@ class _ArticleCard extends StatelessWidget {
   // =====================================================
   // OPEN EXTERNAL URL
   // =====================================================
-void _startQuiz(BuildContext context) {
-
-  Navigator.push(
+Future<void> _startQuiz(
+  BuildContext context,
+  int loginUserId,
+) async {
+  await Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => StartQuizScreen(
         articleId: article.articleId,
         articleTitle: article.articleTitle,
+        loginUserId: loginUserId,
+      ),
+    ),
+  );
+
+  if (!context.mounted) return;
+
+  // REFRESH ARTICLE API
+  context.read<QuickAcessBloc>().add(
+    GetArticleEvent(loginUserId.toString()),
+  );
+}
+
+void _viewQuiz(BuildContext context) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => QuizAnswerList(
+        loginUserId: loginUserId,
+        articleId: article.articleId,
       ),
     ),
   );

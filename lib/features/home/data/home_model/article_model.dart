@@ -26,6 +26,7 @@ class ArticleModel extends ArticleEntity {
     required super.articleTitle,
     required super.articleType,
     required super.articleDescription,
+    required super.articlesubmitted,
   });
 
   factory ArticleModel.fromJson(Map<String, dynamic> json) {
@@ -35,6 +36,7 @@ class ArticleModel extends ArticleEntity {
       articleTitle: json['fld_article_title']?.toString() ?? '',
       articleType: json['fld_article_type']?.toString() ?? '',
       articleDescription: json['fld_article_description']?.toString() ?? '',
+      articlesubmitted: json['is_submitted']?.toString() ?? '',
     );
   }
 
@@ -45,6 +47,7 @@ class ArticleModel extends ArticleEntity {
       'fld_article_title': articleTitle,
       'fld_article_type': articleType,
       'fld_article_description': articleDescription,
+      'is_submitted': articlesubmitted,
     };
   }
 }
