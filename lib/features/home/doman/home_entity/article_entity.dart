@@ -21,6 +21,7 @@ class ArticleEntity extends Equatable {
   final String articleTitle;
   final String articleType;
   final String articleDescription;
+  final String articlesubmitted;
 
   const ArticleEntity({
     required this.articleId,
@@ -28,6 +29,7 @@ class ArticleEntity extends Equatable {
     required this.articleTitle,
     required this.articleType,
     required this.articleDescription,
+    required this.articlesubmitted
   });
 
   bool get isImage => articleType.toLowerCase() == 'image';
@@ -41,5 +43,6 @@ class ArticleEntity extends Equatable {
     articleTitle,
     articleType,
     articleDescription,
+    articlesubmitted,
   ];
 }

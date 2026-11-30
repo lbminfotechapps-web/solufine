@@ -15,5 +15,5 @@ abstract class QickAccessRepo {
     String searchtitle,
   );
 
-  Future<ArticleResponseEntity> getArticles();
+  Future<ArticleResponseEntity> getArticles(String userId);
 }

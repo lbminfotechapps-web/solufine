@@ -59,9 +59,9 @@ class GetPunchStatusUsecase {
     }
   }
 
-  Future<ArticleResponseEntity> getArticles() async {
+  Future<ArticleResponseEntity> getArticles(String userId) async {
     try {
-      return await qickAccessRepo.getArticles();
+      return await qickAccessRepo.getArticles(userId);
     } catch (e) {
       throw Exception('Failed to fetch articles: $e');
     }

@@ -373,9 +373,21 @@ class QuickAccessDatasource {
     }
   }
 
-  Future<ArticleResponseModel> getArticles() async {
+  Future<ArticleResponseModel> getArticles( String userId) async {
     try {
-      final response = await dioClient.client.post(ApiClient.getArticle);
+
+      final formData = FormData.fromMap({
+        'userId': userId,
+       
+      });
+      print('========== Advertisement Request ==========');
+      print('userId: $userId');
+  
+      final response = await dioClient.client.post(
+        ApiClient.getArticle,
+        data: formData,
+      );
+    
 
       debugPrint('========== Article API ==========');
       debugPrint('Response: ${response.data}');
