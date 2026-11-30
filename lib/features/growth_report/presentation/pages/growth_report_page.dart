@@ -85,6 +85,10 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
 
   String _selectedYears = 'Last 2 Year';
 
+  String _selectedReportType = 'Dealer';
+
+  String? _selectedTalukaId;
+
   GrowthDealerSearch? _selectedDealer;
 
   bool _filterExpanded = false;
@@ -150,6 +154,9 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
 
     if (_userId.isNotEmpty) {
       _fetchGrowthReport();
+      if (_selectedReportType == 'Area') {
+        context.read<GrowthReportBloc>().add(GetTalukasEvent(userId: _userId));
+      }
     }
   }
 
@@ -183,6 +190,10 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
         userId: _userId,
         years: _selectedYears,
         dealerId: _selectedDealer?.dealerId ?? '',
+        talukaId: _selectedReportType == 'Area'
+            ? (_selectedTalukaId ?? '')
+            : '',
+        type: _selectedReportType,
       ),
     );
   }
@@ -194,6 +205,9 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
   void _resetFilter() {
     setState(() {
       _selectedYears = 'Last 2 Year';
+
+      _selectedReportType = 'Dealer';
+      _selectedTalukaId = null;
 
       _selectedDealer = null;
 
@@ -676,9 +690,39 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
                 children: [
                   Divider(),
 
+                  CustomDropdown<String>(
+                    hintText: 'Report Type',
+                    prefixIcon: Icons.filter_list_rounded,
+                    compactItems: true,
+                    value: _selectedReportType,
+                    items: const [
+                      DropdownMenuItem(value: 'Dealer', child: Text('Dealer')),
+                      DropdownMenuItem(value: 'Area', child: Text('Area')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      if (value == _selectedReportType) return;
+                      setState(() {
+                        _selectedReportType = value;
+                        _selectedDealer = null;
+                        _selectedTalukaId = null;
+                      });
+                      if (value == 'Area' && _userId.isNotEmpty) {
+                        context.read<GrowthReportBloc>().add(
+                          GetTalukasEvent(userId: _userId),
+                        );
+                      }
+                    },
+                  ),
+                  SizedBox(height: 8),
+
                   Row(
                     children: [
-                      Expanded(child: _dealerSelector()),
+                      Expanded(
+                        child: _selectedReportType == 'Area'
+                            ? _areaDropdown()
+                            : _dealerSelector(),
+                      ),
                       SizedBox(width: 6),
                       Expanded(child: _yearDropdown()),
                     ],
@@ -726,6 +770,37 @@ class _GrowthReportPageState extends State<GrowthReportPage> {
   // ============================================================
   // DEALER SELECTOR
   // ============================================================
+
+  Widget _areaDropdown() {
+    return BlocBuilder<GrowthReportBloc, GrowthReportState>(
+      builder: (context, state) {
+        final loading =
+            state.dealerSearchStatus == GrowthDealerSearchStatus.loading;
+        final failed =
+            state.dealerSearchStatus == GrowthDealerSearchStatus.failure;
+        return CustomDropdown<String>(
+          hintText: loading
+              ? 'Loading areas...'
+              : failed
+              ? 'Unable to load areas'
+              : 'Select Area',
+          prefixIcon: Icons.location_on_outlined,
+          compactItems: true,
+          value: _selectedTalukaId,
+          enabled: !loading && !failed,
+          items: state.talukas
+              .map(
+                (area) => DropdownMenuItem<String>(
+                  value: area.talukaId,
+                  child: Text(area.name, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (value) => setState(() => _selectedTalukaId = value),
+        );
+      },
+    );
+  }
 
   Widget _dealerSelector() {
     return Material(

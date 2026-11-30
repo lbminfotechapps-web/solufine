@@ -640,8 +640,9 @@ class AppRouter {
         path: farmerpin,
         name: 'farmerpin',
         builder: (context, state) {
-          final farmerId = state.extra is String ? state.extra as String : '';
-          return FamerFollowupPage(farmerId: farmerId);
+          final farmer = state.extra is FarmerlistModel ? state.extra as FarmerlistModel : null;
+          final farmerId = farmer?.farmerId ?? (state.extra is String ? state.extra as String : '');
+          return FamerFollowupPage(farmerId: farmerId, farmer: farmer);
         },
       ),
 
@@ -803,7 +804,7 @@ class AppRouter {
         builder: (context, state) {
           return BlocProvider(
             create: (_) => sl<FarmerScheduleBloc>(),
-            child: const FarmerSchedulePage(),
+            child: FarmerSchedulePage(initialFarmer: state.extra is FarmerlistModel ? state.extra as FarmerlistModel : null),
           );
         },
       ),

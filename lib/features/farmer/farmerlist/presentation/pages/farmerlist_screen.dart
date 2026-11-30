@@ -637,7 +637,7 @@ class _FarmerListItem extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {
-                    context.push('/farmerpin', extra: farmer.farmerId);
+                    context.push('/farmerpin', extra: farmer);
                   },
                   icon: Icon(Icons.push_pin_outlined, size: 15),
                   label: Text('Pin'),
