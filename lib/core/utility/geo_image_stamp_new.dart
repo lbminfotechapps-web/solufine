@@ -257,6 +257,7 @@ class GeoImageStampNew {
         Offset(padding, currentY),
       );
 
+  
       // ============================================================
       // 12. GENERATE FINAL STAMPED IMAGE
       // ============================================================

@@ -234,8 +234,6 @@ class ApiClient {
       '/getMonthlyPerformanceListwithImage';
   static const String getAdvertisement = '/getAdvertisement';
 
-
-
   static const String getSeasons = '/getSeason';
   static const String getTallyCompany = '/getTallyCompany';
   static const String getDealerTallyLedgerOutstandingPdf =
@@ -254,4 +252,7 @@ class ApiClient {
   static const String getDealerDashboard = "/getDealerDashboard";
   static const String getArticle = "/get_article";
   static const String getQuizQuestions = "/get_quiz";
+  static const String submitQuiz = "/submit_quiz";
+  static const String getSubmittedQuiz = "/get_submitted_quiz";
+  static const String getTaluka = "/get_taluka";
 }

@@ -27,6 +27,7 @@ import 'package:solufine/features/assigntask/presentation/pages/assigned_task_li
 import 'package:solufine/features/marketing/other_activity_near_dealer/presentation/pages/dealer_activity_page.dart';
 import 'package:solufine/features/marketing/success_story/presentation/bloc/success_story_bloc.dart';
 import 'package:solufine/features/marketing/success_story/presentation/pages/success_story_page.dart';
+import 'package:solufine/features/quiz/presentation/pages/quiz_answer_list.dart';
 import 'package:solufine/features/reports/domain/entities/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/target_summary_page.dart';
@@ -236,6 +237,7 @@ class AppRouter {
 
   static const String productanalysisreport = '/productanalysisreport';
   static const String quizArticals = '/quizArticals';
+  static const String quizAnswerList = '/quizAnswerList';
 
   static final GoRouter router = GoRouter(
     navigatorKey: navigatorKey,
@@ -638,8 +640,9 @@ class AppRouter {
         path: farmerpin,
         name: 'farmerpin',
         builder: (context, state) {
-          final farmerId = state.extra is String ? state.extra as String : '';
-          return FamerFollowupPage(farmerId: farmerId);
+          final farmer = state.extra is FarmerlistModel ? state.extra as FarmerlistModel : null;
+          final farmerId = farmer?.farmerId ?? (state.extra is String ? state.extra as String : '');
+          return FamerFollowupPage(farmerId: farmerId, farmer: farmer);
         },
       ),
 
@@ -801,7 +804,7 @@ class AppRouter {
         builder: (context, state) {
           return BlocProvider(
             create: (_) => sl<FarmerScheduleBloc>(),
-            child: const FarmerSchedulePage(),
+            child: FarmerSchedulePage(initialFarmer: state.extra is FarmerlistModel ? state.extra as FarmerlistModel : null),
           );
         },
       ),
@@ -1011,9 +1014,15 @@ class AppRouter {
         path: dealrFollowUpAddNew,
         name: 'dealrFollowUpAddNew',
         builder: (context, state) {
-          final dealerId = state.extra is String ? state.extra as String : '';
-          final dealerName = state.extra is String ? state.extra as String : '';
-          return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerName);
+          final extra = state.extra;
+          if (extra case (
+            dealerId: final String id,
+            dealerName: final String name,
+          )) {
+            return AddDealerVisitPage(dealerId: id, dealerName: name);
+          }
+          final dealerId = extra is String ? extra : '';
+          return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerId);
         },
       ),
 
@@ -1141,6 +1150,13 @@ class AppRouter {
           );
         },
       ),
+   GoRoute(
+  path: quizAnswerList,
+  name: 'quizAnswerList',
+  builder: (context, state) {
+    return const QuizAnswerList();
+  },
+),
 
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

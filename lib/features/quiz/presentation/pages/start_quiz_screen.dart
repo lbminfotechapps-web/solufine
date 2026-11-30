@@ -11,15 +11,18 @@ import '../../domain/entities/quiz_question_entity.dart';
 import '../bloc/quiz_bloc.dart';
 import '../bloc/quiz_event.dart';
 import '../bloc/quiz_state.dart';
+import '../../domain/entities/submit_quiz_entity.dart';
 
 class StartQuizScreen extends StatelessWidget {
   final String articleId;
   final String articleTitle;
+  final int loginUserId;
 
   const StartQuizScreen({
     super.key,
     required this.articleId,
     required this.articleTitle,
+    required this.loginUserId,
   });
 
   @override
@@ -29,6 +32,7 @@ class StartQuizScreen extends StatelessWidget {
       child: _QuizView(
         articleId: articleId,
         articleTitle: articleTitle,
+        loginUserId: loginUserId,
       ),
     );
   }
@@ -37,10 +41,12 @@ class StartQuizScreen extends StatelessWidget {
 class _QuizView extends StatefulWidget {
   final String articleId;
   final String articleTitle;
+  final int loginUserId;
 
   const _QuizView({
     required this.articleId,
     required this.articleTitle,
+    required this.loginUserId,
   });
 
   @override
@@ -82,165 +88,251 @@ class _QuizViewState extends State<_QuizView> {
   }
 
   // SUBMIT QUIZ
-  void _submitQuiz(List<QuizQuestionEntity> questions) {
+ void _submitQuiz(List<QuizQuestionEntity> questions) {
 
-    // Validate all questions are answered
-    final allAnswered = questions.every(
-      (question) => question.answers.any(
-        (answer) =>
-            answer.answerId ==
-            selectedAnswers[question.questionId],
-      ),
-    );
+  final bloc = context.read<QuizBloc>();
 
-    if (!allAnswered) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please answer all questions'),
+  // Prevent duplicate submission
+  if (bloc.state.submitStatus == QuizStatus.loading ||
+      bloc.state.submitStatus == QuizStatus.success) {
+    return;
+  }
+
+  // Validate all questions
+  final allAnswered = questions.isNotEmpty &&
+      questions.every(
+        (question) => question.answers.any(
+          (answer) =>
+              answer.answerId ==
+              selectedAnswers[question.questionId],
         ),
       );
+
+  if (!allAnswered) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Please answer all questions'),
+      ),
+    );
+    return;
+  }
+
+  // Validate article ID
+  final articleId = int.tryParse(widget.articleId);
+
+  if (articleId == null ||
+      articleId <= 0 ||
+      widget.loginUserId <= 0) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Invalid user or article ID'),
+      ),
+    );
+    return;
+  }
+
+  // Prepare quiz answer list
+  final List<Map<String, int>> quizArr = [];
+
+  for (final question in questions) {
+
+    final questionId = int.tryParse(
+      question.questionId,
+    );
+
+    final answerId = int.tryParse(
+      selectedAnswers[question.questionId] ?? '',
+    );
+
+    if (questionId == null ||
+        questionId <= 0 ||
+        answerId == null ||
+        answerId <= 0) {
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid question or answer ID'),
+        ),
+      );
+
       return;
     }
 
-    // Prepare selected answers
-    final List<Map<String, String>> answerList =
-        questions.map((question) {
-      return {
-        'question_id': question.questionId,
-        'answer_id':
-            selectedAnswers[question.questionId]!,
-      };
-    }).toList();
-    
-
-    // Prepare final request
-    final Map<String, dynamic> requestData = {
-      'article_id': widget.articleId,
-      'answers': answerList,
-    };
-
-    // Convert into JSON
-    final String jsonData = jsonEncode(requestData);
-
-    debugPrint('================================');
-    debugPrint('QUIZ SUBMIT DATA');
-    debugPrint('ARTICLE ID: ${widget.articleId}');
-    debugPrint('SELECTED ANSWERS: $answerList');
-    debugPrint('FINAL JSON: $jsonData');
-    debugPrint('================================');
-
-    // Future submit API event will be called here
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('All answers collected successfully'),
-      ),
-    );
+    quizArr.add({
+      'question_id': questionId,
+      'answer_id': answerId,
+    });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+  final requestData = {
+    'login_user_id': widget.loginUserId,
+    'article_id': articleId,
+    'quiz_name': widget.articleTitle,
+    'quiz_arr': quizArr,
+  };
 
-    return Scaffold(
-      backgroundColor: colors.surface,
+  debugPrint('================================');
+  debugPrint('SUBMIT QUIZ REQUEST');
+  debugPrint(jsonEncode(requestData));
+  debugPrint('================================');
 
-      appBar: const CustomAppBar(
-        title: 'Quiz',
-        showBackButton: true,
-      ),
+  // CALL SUBMIT QUIZ API
+  bloc.add(
+    SubmitQuizEvent(
+      loginUserId: widget.loginUserId,
+      articleId: articleId,
+      quizName: widget.articleTitle,
+      quizArr: quizArr,
+    ),
+  );
+}
 
-      body: BlocBuilder<QuizBloc, QuizState>(
-        builder: (context, state) {
+ @override
+Widget build(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
 
-          // INITIAL OR LOADING
-          if (state.status == QuizStatus.loading ||
-              state.status == QuizStatus.initial) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
+  return Scaffold(
+    backgroundColor: colors.surface,
 
-          // FAILURE
-          if (state.status == QuizStatus.failure) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(state.errorMessage),
+    appBar: const CustomAppBar(
+      title: 'Quiz',
+      showBackButton: true,
+    ),
 
-                  ElevatedButton(
-                    onPressed: _getQuizQuestions,
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            );
-          }
+    body: BlocConsumer<QuizBloc, QuizState>(
 
-          // SUCCESS
-          final questions =
-              state.quizResponse?.result ?? [];
+      listenWhen: (previous, current) =>
+          previous.submitStatus != current.submitStatus,
 
-          if (questions.isEmpty) {
-            return const Center(
-              child: Text('No questions available'),
-            );
-          }
+      listener: (context, state) {
 
-          final answeredCount = questions.where(
-            (question) => question.answers.any(
-              (answer) =>
-                  answer.answerId ==
-                  selectedAnswers[question.questionId],
+        // SUBMIT QUIZ SUCCESS
+        if (state.submitStatus == QuizStatus.success) {
+
+          final message =
+              state.submitQuizResponse?.message ??
+                  'Quiz submitted successfully';
+
+          final messenger = ScaffoldMessenger.of(context);
+
+          messenger.hideCurrentSnackBar();
+
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(message),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 3),
             ),
-          ).length;
-
-          return Column(
-            children: [
-
-              // QUIZ HEADER
-              _buildQuizHeader(
-                context,
-                questions.length,
-                answeredCount,
-              ),
-
-              // QUESTION LIST
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    12, 4, 12, 12,
-                  ),
-                  itemCount: questions.length,
-
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: 10),
-
-                  itemBuilder: (context, index) {
-                    final question = questions[index];
-
-                    return _buildQuestionCard(
-                      context,
-                      question,
-                      index,
-                    );
-                  },
-                ),
-              ),
-
-              // SUBMIT BUTTON
-              _buildSubmitButton(
-                context,
-                questions,
-                answeredCount,
-              ),
-            ],
           );
-        },
-      ),
-    );
-  }
+
+          // Navigate back to Articles list
+          Navigator.of(context).pop();
+        }
+
+        // SUBMIT QUIZ FAILURE
+        else if (state.submitStatus == QuizStatus.failure) {
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.submitErrorMessage),
+              backgroundColor: Colors.red,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      },
+
+      builder: (context, state) {
+
+        // INITIAL OR LOADING
+        if (state.status == QuizStatus.loading ||
+            state.status == QuizStatus.initial) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        // FAILURE
+        if (state.status == QuizStatus.failure) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(state.errorMessage),
+
+                ElevatedButton(
+                  onPressed: _getQuizQuestions,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // SUCCESS
+        final questions =
+            state.quizResponse?.result ?? [];
+
+        if (questions.isEmpty) {
+          return const Center(
+            child: Text('No questions available'),
+          );
+        }
+
+        final answeredCount = questions.where(
+          (question) => question.answers.any(
+            (answer) =>
+                answer.answerId ==
+                selectedAnswers[question.questionId],
+          ),
+        ).length;
+
+        return Column(
+          children: [
+
+            // QUIZ HEADER
+            _buildQuizHeader(
+              context,
+              questions.length,
+              answeredCount,
+            ),
+
+            // QUESTION LIST
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(
+                  12, 4, 12, 12,
+                ),
+
+                itemCount: questions.length,
+
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: 10),
+
+                itemBuilder: (context, index) {
+                  final question = questions[index];
+
+                  return _buildQuestionCard(
+                    context,
+                    question,
+                    index,
+                  );
+                },
+              ),
+            ),
+
+            // SUBMIT BUTTON
+            _buildSubmitButton(
+              context,
+              questions,
+              answeredCount,
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
 
   // =================================================
   // QUIZ HEADER

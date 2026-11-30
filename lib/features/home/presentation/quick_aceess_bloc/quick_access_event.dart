@@ -285,4 +285,15 @@ class AdvertisementEvent extends QuickAccessEvent {
   List<Object?> get props => [searchtype, searchtitle];
 }
 
-class GetArticleEvent extends QuickAccessEvent {}
+class GetArticleEvent extends QuickAccessEvent {
+  final String userId;
+ 
+
+  GetArticleEvent(this.userId);
+
+  @override
+  List<Object?> get props => [userId];
+}
+
+
+

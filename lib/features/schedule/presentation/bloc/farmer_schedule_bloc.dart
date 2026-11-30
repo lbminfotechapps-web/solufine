@@ -347,7 +347,10 @@ class FarmerScheduleBloc
     final item = ScheduleItemEntity(
       cropName: state.selectedPlot?.cropName ?? '',
       date: DateFormat('dd/MM/yyyy').format(state.selectedDate!),
-      schedule: state.currentSchedule,
+      schedule: state.currentSchedule.replaceAllMapped(
+        RegExp(r'\([^()]*\)\([^()]*\)(?=\nDate :)'),
+        (match) => match.group(0)!.replaceFirst(RegExp(r'\([^()]*\)$'), '(${event.water} Ltr)'),
+      ),
     );
 
     emit(

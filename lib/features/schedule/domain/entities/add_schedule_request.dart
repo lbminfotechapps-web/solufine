@@ -43,6 +43,7 @@ class AddScheduleRequest {
   final String farmerId;
   final DateTime scheduleDate;
   final List<AddScheduleDetail> details;
+  final List<String> dealerIds;
 
   const AddScheduleRequest({
     required this.empId,
@@ -50,6 +51,7 @@ class AddScheduleRequest {
     required this.farmerId,
     required this.scheduleDate,
     required this.details,
+    this.dealerIds = const [],
   });
 
   Map<String, dynamic> toJson() {
@@ -60,6 +62,7 @@ class AddScheduleRequest {
       'empId': empId.trim(),
       'plotId': plotId.trim(),
       'farmerId': farmerId.trim(),
+      'dealerIds': dealerIds,
       'scheduleDate': '$day-$month-${scheduleDate.year}',
       'details': details.map((detail) => detail.toJson()).toList(),
       'remark': details

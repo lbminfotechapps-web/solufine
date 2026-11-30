@@ -42,7 +42,7 @@ class QuickAccessRepoImp implements QickAccessRepo {
   }
 
   @override
-  Future<ArticleResponseEntity> getArticles() {
-    return quickAccessDatasource.getArticles();
+  Future<ArticleResponseEntity> getArticles(String userId) {
+    return quickAccessDatasource.getArticles(userId);
   }
 }

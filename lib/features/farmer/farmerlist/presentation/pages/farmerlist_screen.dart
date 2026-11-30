@@ -494,6 +494,46 @@ class _FarmerListItem extends StatelessWidget {
 
   const _FarmerListItem({required this.farmer});
 
+  Future<void> _openWhatsApp(BuildContext context) async {
+    String normalize(String? value) {
+      var number = (value ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+      if (number.startsWith('00')) {
+        number = number.substring(2);
+      }
+      if (number.length == 11 && number.startsWith('0')) {
+        number = number.substring(1);
+      }
+      if (number.length == 10) {
+        number = '91$number';
+      }
+      return number;
+    }
+
+    bool isValid(String number) =>
+        RegExp(r'^[1-9][0-9]{10,14}$').hasMatch(number);
+    final number = normalize(farmer.farmerPhone);
+    void showError(String message) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message, style: AppTextStyles.body)),
+      );
+    }
+
+    if (!isValid(number)) {
+      showError('A valid farmer mobile number is not available.');
+      return;
+    }
+    try {
+      final opened = await launchUrl(
+        Uri.https('wa.me', '/$number'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) showError('Unable to open WhatsApp. Please try again.');
+    } catch (_) {
+      showError('Unable to open WhatsApp. Please try again.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = farmer.farmerName.trim();
@@ -572,26 +612,41 @@ class _FarmerListItem extends StatelessWidget {
             child: Divider(height: 1, color: context.appBorder),
           ),
 
-          // _FarmerDetail(
-          //   icon: Icons.phone_outlined,
-          //   label: 'Mobile Number',
-          //   text: farmer.farmerPhone.isEmpty
-          //       ? 'Not available'
-          //       : farmer.farmerPhone,
-          // ),
-          _FarmerDetail(
-            icon: Icons.phone_outlined,
-            label: 'Mobile Number',
-            text: farmer.farmerPhone.isEmpty
-                ? 'Not available'
-                : farmer.farmerPhone,
-            onTap: farmer.farmerPhone.isEmpty
-                ? null
-                : () {
-                    callFarmer(farmer.farmerPhone);
+          Row(
+            children: [
+              Expanded(
+                child: _FarmerDetail(
+                  icon: Icons.phone_outlined,
+                  label: 'Mobile Number',
+                  text: farmer.farmerPhone.isEmpty
+                      ? 'Not available'
+                      : farmer.farmerPhone,
+                  onTap: farmer.farmerPhone.isEmpty
+                      ? null
+                      : () {
+                          callFarmer(farmer.farmerPhone);
 
-                    FarmerCallEvent(farmer.farmerId, farmer.farmerPhone);
-                  },
+                          FarmerCallEvent(farmer.farmerId, farmer.farmerPhone);
+                        },
+                ),
+              ),
+              if (farmer.farmerPhone.trim().isNotEmpty) ...[
+                const SizedBox(width: 6),
+                IconButton.outlined(
+                  tooltip: 'Chat with farmer on WhatsApp',
+                  onPressed: () => _openWhatsApp(context),
+                  icon: Image.asset(
+                    'assets/icons/whatsapp.png',
+                    width: 22,
+                    height: 22,
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: context.appPrimary.withValues(alpha: 0.08),
+                    side: BorderSide(color: context.appBorder),
+                  ),
+                ),
+              ],
+            ],
           ),
 
           const SizedBox(height: 8),
@@ -637,7 +692,7 @@ class _FarmerListItem extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {
-                    context.push('/farmerpin', extra: farmer.farmerId);
+                    context.push('/farmerpin', extra: farmer);
                   },
                   icon: Icon(Icons.push_pin_outlined, size: 15),
                   label: Text('Pin'),

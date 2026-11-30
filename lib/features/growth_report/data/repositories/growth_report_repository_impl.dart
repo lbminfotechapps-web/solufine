@@ -1,3 +1,5 @@
+import 'package:solufine/features/enquiry/domain/entities/taluka_entity.dart';
+
 import '../../domain/entities/growth_dealer_search.dart';
 import '../../domain/entities/growth_report.dart';
 
@@ -15,12 +17,20 @@ class GrowthReportRepositoryImpl
   });
 
   @override
+  Future<List<TalukaEntity>> getTalukas({required String userId}) async {
+    final talukas = await remoteDataSource.getTalukas(userId: userId);
+    return talukas.map((taluka) => TalukaEntity(talukaId: taluka.id, name: taluka.name)).toList();
+  }
+
+  @override
   Future<GrowthReport>
       getGrowthReport({
     required String userId,
     required String years,
     required String dealerId,
     required int startLimit,
+        required String type,
+    required String talukaId,
   }) {
     return remoteDataSource
         .getGrowthReport(
@@ -35,6 +45,9 @@ class GrowthReportRepositoryImpl
 
       startLimit:
           startLimit,
+          type: type,
+          talukaId: talukaId
+          
     );
   }
 

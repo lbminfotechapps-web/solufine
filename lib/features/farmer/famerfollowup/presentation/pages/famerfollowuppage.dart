@@ -1,3 +1,4 @@
+import 'package:solufine/features/farmer/farmerlist/data/model/farmerlist_model.dart';
 // This is my updated code on date  : 24-09-2026
 import 'dart:convert';
 import 'dart:io';
@@ -36,11 +37,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_access_event.dart';
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
+import 'package:solufine/features/home/presentation/home_bloc/home_bloc.dart';
 
 class FamerFollowupPage extends StatefulWidget {
+  final FarmerlistModel? farmer;
   final String farmerId;
 
-  const FamerFollowupPage({super.key, required this.farmerId});
+  const FamerFollowupPage({super.key, required this.farmerId, this.farmer});
 
   @override
   State<FamerFollowupPage> createState() => _FamerFollowupPageState();
@@ -906,7 +909,16 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
             message: 'Farmer Visit successfully.',
             buttonText: 'OK',
             onButtonPressed: () {
-              context.go(AppRouter.home);
+              final canShowCropPrescription = context
+                  .read<HomeBloc>()
+                  .state
+                  .menus
+                  .any((menu) => menu.menuId == '94');
+              if (canShowCropPrescription) {
+                context.go(AppRouter.schedule, extra: widget.farmer);
+              } else {
+                context.go(AppRouter.home);
+              }
             },
           );
         }
@@ -997,6 +1009,9 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
         bottomSheet: BlocBuilder<FamerfollowupBloc, FamerfollowupState>(
           builder: (context, state) {
             final bool loading = state.status == FamerfollowupStatus.loading;
+            final canShowCropPrescription = context.select<HomeBloc, bool>(
+              (bloc) => bloc.state.menus.any((menu) => menu.menuId == '94'),
+            );
 
             return Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -1014,47 +1029,69 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
                 top: false,
                 child: SizedBox(
                   height: 54,
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: loading ? null : _submitFollowup,
-
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.appPrimary,
-                      foregroundColor: context.appOnPrimary,
-                      elevation: 0,
-                      disabledBackgroundColor: context.appPrimary.withValues(
-                        alpha: 0.4,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-
-                    child: loading
-                        ? SizedBox(
-                            height: 23,
-                            width: 23,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: context.appOnPrimary,
+                  child: Row(
+                    children: [
+                      if (canShowCropPrescription) ...[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: loading
+                                ? null
+                                : () => context.push(
+                                    AppRouter.schedule,
+                                    extra: widget.farmer,
+                                  ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 54),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.check_circle_outline_rounded,
-                                size: 21,
-                              ),
-
-                              SizedBox(width: 9),
-
-                              Text(
-                                'Submit Follow-up',
-                                style: AppTextStyles.button,
-                              ),
-                            ],
+                            child: Text(
+                              'Crop Prescription',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.button,
+                            ),
                           ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: loading ? null : _submitFollowup,
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 54),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            backgroundColor: context.appPrimary,
+                            foregroundColor: context.appOnPrimary,
+                            elevation: 0,
+                            disabledBackgroundColor: context.appPrimary
+                                .withValues(alpha: 0.4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: loading
+                              ? SizedBox(
+                                  height: 23,
+                                  width: 23,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: context.appOnPrimary,
+                                  ),
+                                )
+                              : Text(
+                                  canShowCropPrescription
+                                      ? 'Submit & Add Prescription'
+                                      : 'Submit Follow-up',
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.button,
+                                ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

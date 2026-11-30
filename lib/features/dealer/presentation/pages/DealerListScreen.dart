@@ -1218,6 +1218,7 @@ class _DealerListItem extends StatelessWidget {
               child: Divider(height: 1, color: context.borderColor),
             ),
 
+
             Row(
               children: [
                 Expanded(
@@ -1255,27 +1256,10 @@ class _DealerListItem extends StatelessWidget {
                   key: whatsappKey,
                   tooltip: 'Chat with dealer on WhatsApp',
                   onPressed: () => _openWhatsApp(context),
-                  icon: SizedBox(
+                  icon: Image.asset(
+                    'assets/icons/whatsapp.png',
                     width: 22,
                     height: 22,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.chat_bubble_outline,
-                          size: 22,
-                          color: context.primaryColor,
-                        ),
-                        Padding(
-                          padding: EdgeInsets.only(bottom: 3),
-                          child: Icon(
-                            Icons.phone,
-                            size: 13,
-                            color: context.primaryColor,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                   style: IconButton.styleFrom(
                     backgroundColor: context.primaryColor.withValues(

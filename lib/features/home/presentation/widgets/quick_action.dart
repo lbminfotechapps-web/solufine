@@ -1492,7 +1492,15 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
       context.push('/productanalysisreport');
     } else if (menu.menuId == '102') {
       context.push('/quizArticals');
-    } else if (menu.menuId == '34') {
+    } else if (menu.menuId == '103') {
+  context.push(
+    '/quizAnswerList',
+    extra: {
+      'loginUserId': userId,
+      'articleId': '',
+    },
+  );
+}else if (menu.menuId == '34') {
       context.push('/complaintForm');
     } else if (menu.menuId == '57' ||
         menu.menuId == '63' ||

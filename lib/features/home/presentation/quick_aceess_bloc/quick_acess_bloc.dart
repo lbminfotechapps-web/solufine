@@ -1560,7 +1560,7 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
     emit(state.copyWith(quickAccessStatus: QuickAccessStatus.loading));
 
     try {
-      final response = await getPunchStatusUsecase.getArticles();
+      final response = await getPunchStatusUsecase.getArticles(event.userId);
 
       emit(
         state.copyWith(
