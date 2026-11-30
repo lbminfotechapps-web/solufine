@@ -6,18 +6,22 @@ abstract class GrowthReportEvent {
 // GROWTH REPORT
 // ============================================================
 
-class GetGrowthReportEvent
-    extends GrowthReportEvent {
+class GetGrowthReportEvent extends GrowthReportEvent {
   final String userId;
 
   final String years;
 
   final String dealerId;
+  final String type;
+
+  final String talukaId;
 
   const GetGrowthReportEvent({
     required this.userId,
     required this.years,
     required this.dealerId,
+    required this.type,
+    required this.talukaId,
   });
 }
 
@@ -25,8 +29,7 @@ class GetGrowthReportEvent
 // GROWTH LOAD MORE
 // ============================================================
 
-class LoadMoreGrowthReportEvent
-    extends GrowthReportEvent {
+class LoadMoreGrowthReportEvent extends GrowthReportEvent {
   const LoadMoreGrowthReportEvent();
 }
 
@@ -34,8 +37,7 @@ class LoadMoreGrowthReportEvent
 // DEALER SEARCH
 // ============================================================
 
-class SearchGrowthDealersEvent
-    extends GrowthReportEvent {
+class SearchGrowthDealersEvent extends GrowthReportEvent {
   final String userId;
 
   final String searchText;
@@ -50,8 +52,7 @@ class SearchGrowthDealersEvent
 // LOAD MORE DEALERS
 // ============================================================
 
-class LoadMoreGrowthDealersEvent
-    extends GrowthReportEvent {
+class LoadMoreGrowthDealersEvent extends GrowthReportEvent {
   const LoadMoreGrowthDealersEvent();
 }
 
@@ -59,8 +60,7 @@ class LoadMoreGrowthDealersEvent
 // CLEAR DEALER SEARCH
 // ============================================================
 
-class ClearGrowthDealerSearchEvent
-    extends GrowthReportEvent {
+class ClearGrowthDealerSearchEvent extends GrowthReportEvent {
   const ClearGrowthDealerSearchEvent();
 }
 
@@ -68,7 +68,12 @@ class ClearGrowthDealerSearchEvent
 // RESET
 // ============================================================
 
-class ResetGrowthReportEvent
-    extends GrowthReportEvent {
+class ResetGrowthReportEvent extends GrowthReportEvent {
   const ResetGrowthReportEvent();
+}
+
+class GetTalukasEvent extends GrowthReportEvent {
+  final String userId;
+
+  const GetTalukasEvent({required this.userId});
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:solufine/features/consultant_doctors/data/models/location_models.dart';
 
 import '../../../../core/api_constant/api_client.dart';
 import '../../../../core/api_constant/dio_client.dart';
@@ -19,6 +20,8 @@ abstract class GrowthReportRemoteDataSource {
     required String years,
     required String dealerId,
     required int startLimit,
+    required String type,
+    required String talukaId,
   });
 
   // ============================================================
@@ -30,6 +33,8 @@ abstract class GrowthReportRemoteDataSource {
     required String searchText,
     required int startLimit,
   });
+
+  Future<List<TalukaModel>> getTalukas({required String userId});
 }
 
 // ============================================================
@@ -51,6 +56,8 @@ class GrowthReportRemoteDataSourceImpl implements GrowthReportRemoteDataSource {
     required String years,
     required String dealerId,
     required int startLimit,
+    required String type,
+    required String talukaId,
   }) async {
     try {
       final String cleanUserId = userId.trim();
@@ -64,6 +71,8 @@ class GrowthReportRemoteDataSourceImpl implements GrowthReportRemoteDataSource {
         'years': cleanYears,
         'dealer_id': cleanDealerId,
         'startLimit': startLimit.toString(),
+        'type': type,
+        'talukaId': talukaId,
       };
 
       // ========================================================
@@ -88,6 +97,9 @@ class GrowthReportRemoteDataSourceImpl implements GrowthReportRemoteDataSource {
       debugPrint('dealer_id   : "$cleanDealerId"');
 
       debugPrint('startLimit  : "$startLimit"');
+      debugPrint('taluka_id   : "$talukaId"');
+
+      debugPrint('type  : "$type"');
 
       debugPrint(
         '============================================================',
@@ -211,7 +223,6 @@ class GrowthReportRemoteDataSourceImpl implements GrowthReportRemoteDataSource {
         // getNearByOutlets uses:
         //
         // user_id
-
         'user_id': cleanUserId,
         'latitude': '',
         'longitude': '',
@@ -476,6 +487,51 @@ class GrowthReportRemoteDataSourceImpl implements GrowthReportRemoteDataSource {
     }
 
     return fallback;
+  }
+
+  @override
+  Future<List<TalukaModel>> getTalukas({required String userId}) async {
+    try {
+      print('');
+      print('========== GET TALUKAS ==========');
+      print('USER ID    : $userId');
+
+      final Response response = await dioClient.client.post(
+        ApiClient.getTaluka,
+        data: FormData.fromMap({'user_id': userId}),
+      );
+
+      print('TALUKA RESPONSE: ${response.data}');
+      print(
+        'TALUKA RESPONSE TYPE: '
+        '${response.data.runtimeType}',
+      );
+
+      dynamic responseData = response.data;
+
+      // API is returning JSON as String
+      if (responseData is String) {
+        responseData = jsonDecode(responseData);
+      }
+
+      final items = responseData is Map ? responseData['result'] : responseData;
+      if (items is! List) {
+        throw const FormatException('Taluka response result is not a list');
+      }
+
+      final List<TalukaModel> result = [];
+      for (final item in items.whereType<Map>()) {
+        final model = TalukaModel.fromJson(Map<String, dynamic>.from(item));
+        if (model.id.isNotEmpty && model.name.isNotEmpty) {
+          result.add(model);
+        }
+      }
+      return result;
+    } catch (e, stackTrace) {
+      print('GET TALUKAS ERROR: $e');
+      print(stackTrace);
+      rethrow;
+    }
   }
 
   // ============================================================

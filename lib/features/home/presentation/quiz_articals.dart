@@ -1,10 +1,11 @@
+import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:html/parser.dart' as html;
 import 'package:solufine/features/quiz/presentation/pages/start_quiz_screen.dart';
 import 'package:video_player/video_player.dart';
-import 'package:chewie/chewie.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 

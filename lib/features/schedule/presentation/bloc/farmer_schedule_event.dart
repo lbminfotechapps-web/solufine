@@ -83,7 +83,11 @@ class AddScheduleLine extends FarmerScheduleEvent {
 }
 
 class SaveScheduleSection extends FarmerScheduleEvent {
-  const SaveScheduleSection();
+  final String water;
+  const SaveScheduleSection({required this.water});
+
+  @override
+  List<Object?> get props => [water];
 }
 
 class RemoveScheduleSection extends FarmerScheduleEvent {
