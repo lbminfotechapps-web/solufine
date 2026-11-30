@@ -942,10 +942,39 @@ Widget build(BuildContext context) {
 
         const SizedBox(width: 8),
 
-        // ---------------------------------------------------------------------
-        // TYPE CHIP
-        // ---------------------------------------------------------------------
-        if (item.time.isNotEmpty) _buildStatusChip(item.time, isPhone),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Open WhatsApp chat',
+                  onPressed: item.mobileNo.trim().isEmpty
+                      ? null
+                      : () => _openWhatsApp(item.mobileNo),
+                  icon: Image.asset(
+                    'assets/icons/whatsapp.png',
+                    width: 22,
+                    height: 22,
+                    opacity: item.mobileNo.trim().isEmpty
+                        ? const AlwaysStoppedAnimation(0.38)
+                        : null,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Add visit',
+                  onPressed: () => _openVisit(item),
+                  icon: Icon(
+                    Icons.add_location_alt_outlined,
+                    color: context.appPrimary,
+                  ),
+                ),
+              ],
+            ),
+           // if (item.time.isNotEmpty) _buildStatusChip(item.time, isPhone),
+          ],
+        ),
       ],
     );
   }
@@ -954,18 +983,18 @@ Widget build(BuildContext context) {
   // STATUS CHIP
   // ===========================================================================
 
-  Widget _buildStatusChip(String type, bool isPhone) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: isPhone ? context.appCard : context.appCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isPhone ? context.appCard : context.appBorder,
-        ),
-      ),
-    );
-  }
+  // Widget _buildStatusChip(String type, bool isPhone) {
+  //   return Container(
+  //     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+  //     decoration: BoxDecoration(
+  //       color: isPhone ? context.appCard : context.appCard,
+  //       borderRadius: BorderRadius.circular(20),
+  //       border: Border.all(
+  //         color: isPhone ? context.appCard : context.appBorder,
+  //       ),
+  //     ),
+  //   );
+  // }
 
   // ===========================================================================
   // DATE + TIME
@@ -1029,6 +1058,58 @@ Widget build(BuildContext context) {
   // ===========================================================================
   // INFO ITEM
   // ===========================================================================
+
+  void _openVisit(FollowupEntity item) {
+    final outletId = item.outletId.trim();
+    final farmerId = item.farmerId.trim();
+    switch (item.type.trim().toLowerCase()) {
+      case 'dealer' when outletId.isNotEmpty:
+        context.push(
+          AppRouter.dealrFollowUpAddNew,
+          extra: (dealerId: outletId, dealerName: item.name),
+        );
+        return;
+      case 'farmer' when farmerId.isNotEmpty:
+        context.push(AppRouter.farmerpin, extra: farmerId);
+        return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Visit details are unavailable.')),
+    );
+  }
+
+  Future<void> _openWhatsApp(String mobileNo) async {
+    var number = mobileNo.replaceAll(RegExp(r'[^0-9]'), '');
+    if (number.startsWith('00')) number = number.substring(2);
+    if (number.length == 11 && number.startsWith('0')) {
+      number = number.substring(1);
+    }
+    if (number.length == 10) number = '91$number';
+
+    if (!RegExp(r'^[1-9][0-9]{10,14}$').hasMatch(number)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Invalid mobile number.')));
+      return;
+    }
+
+    try {
+      final opened = await launchUrl(
+        Uri.https('wa.me', '/$number'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened) return;
+    } catch (_) {
+      // Show the same feedback for rejected and failed launches.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open WhatsApp. Please try again.'),
+      ),
+    );
+  }
 
   Future<void> _callMobile(String mobileNo) async {
     final number = mobileNo.trim().replaceAll(RegExp(r'[\s().-]'), '');
