@@ -100,6 +100,7 @@ class _PunchScreenState extends State<PunchScreen> {
         (vehicle.openingClosingKm == '0' ||
             _validateKm(openingKmController.text, 'Opening KM') == null);
   }
+
   Future<void> _loadVehicleTypes() async {
     final userData = await SecureStorage.instance.getUserData();
 
@@ -117,8 +118,6 @@ class _PunchScreenState extends State<PunchScreen> {
   // ===========================================================================
   // CAMERA
   // ===========================================================================
-
-  
 
   // Future<void> _captureImage() async {
   //   try {
@@ -219,7 +218,14 @@ class _PunchScreenState extends State<PunchScreen> {
   //   }
   // }
 
+  Future<void> _captureImage() async {
+    try {
+      // ============================================================
+      // 1. CAPTURE ORIGINAL IMAGE - EXISTING
+      // ============================================================
 
+      final File? originalImage = await AppImagePicker.instance
+          .pickFromCamera();
 
 // Future<void> _captureImage() async {
 //   try {
@@ -430,10 +436,10 @@ Future<void> _captureImage() async {
 
     debugPrint('ORIGINAL IMAGE PATH: ${originalImage.path}');
 
-    debugPrint(
-      'ORIGINAL IMAGE SIZE: '
-      '${(originalSize / 1024).toStringAsFixed(2)} KB',
-    );
+      debugPrint(
+        'ORIGINAL IMAGE SIZE: '
+        '${(originalSize / 1024).toStringAsFixed(2)} KB',
+      );
 
     // ============================================================
     // 3. HIGH QUALITY IMAGE COMPRESSION
@@ -501,21 +507,20 @@ Future<void> _captureImage() async {
     // 7. GET CURRENT GEO ADDRESS
     // ============================================================
 
-    String photoAddress = '';
+      // ============================================================
+      // 6. NEW: GET CURRENT GEO ADDRESS
+      // ============================================================
 
-    try {
-      photoAddress =
-          await LocationUtil.instance.getAddress(
-        position.latitude,
-        position.longitude,
-      );
-    } catch (e) {
-      debugPrint('GEO ADDRESS ERROR: $e');
-    }
+      String photoAddress = '';
 
-    if (photoAddress.trim().isEmpty) {
-      photoAddress = 'Not available';
-    }
+      try {
+        photoAddress = await LocationUtil.instance.getAddress(
+          position.latitude,
+          position.longitude,
+        );
+      } catch (e) {
+        debugPrint('GEO ADDRESS ERROR: $e');
+      }
 
     debugPrint('GEO ADDRESS: $photoAddress');
 
@@ -532,9 +537,12 @@ Future<void> _captureImage() async {
       dateTime: photoDateTime,
     );
 
-    if (!await gpsStampedImage.exists()) {
-      throw Exception('GPS stamped image not created');
-    }
+      final File gpsStampedImage = await GeoImageStamp.addLocation(
+        imageFile: finalImage,
+        latitude: photoLatitude,
+        longitude: photoLongitude,
+        address: photoAddress,
+      );
 
     // ============================================================
     // 9. DEBUG BOTH IMAGES
@@ -571,9 +579,9 @@ Future<void> _captureImage() async {
     // 10. SAVE BOTH IMAGES
     // ============================================================
 
-    if (!mounted) {
-      return;
-    }
+      // ============================================================
+      // 9. SAVE IMAGE - EXISTING
+      // ============================================================
 
     setState(() {
       // Mobile preview without GPS details
@@ -583,22 +591,26 @@ Future<void> _captureImage() async {
       _uploadedImage = gpsStampedImage;
     });
 
-  } catch (e, stackTrace) {
-    debugPrint('CAPTURE IMAGE ERROR: $e');
-    debugPrint('$stackTrace');
+      setState(() {
+        _uploadedImage = finalImage;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('CAPTURE IMAGE ERROR: $e');
+      debugPrint('$stackTrace');
 
-    if (!mounted) {
-      return;
-    }
+      if (!mounted) {
+        return;
+      }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Failed to capture image: $e',
-          style: AppTextStyles.body,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to capture image: $e',
+            style: AppTextStyles.body,
+          ),
         ),
-      ),
-    );
+      );
+    }
   }
 }
 
@@ -1019,9 +1031,8 @@ Future<void> _captureImage() async {
               });
 
               AppDialog.show(
-          
                 context: context,
-      allowBack: false,
+                allowBack: false,
                 type: DialogType.success,
 
                 title: 'Punch In Successful',
