@@ -73,6 +73,15 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
   String geoAddress = '';
 
   bool isLocationLoading = false;
+  bool _addPrescriptionAfterSubmit = false;
+
+  bool get _isFormReady {
+    final remark = remarkController.text.trim();
+    return (selectedFollowUpType?.isNotEmpty ?? false) &&
+        followUpDateController.text.trim().isNotEmpty &&
+        _selectedCropDetails.isNotEmpty &&
+        (remark.isEmpty || remark.length >= 3);
+  }
 
   final List<String> followUpTypes = [
     'Call',
@@ -590,7 +599,7 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
     }
   }
 
-  void _submitFollowup() {
+  void _submitFollowup({bool addPrescription = false}) {
     if (!_formKey.currentState!.validate()) {
       for (final entry in _fieldKeys.entries) {
         final field = entry.value.currentState;
@@ -699,6 +708,7 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
     // Dispatch Event
     // --------------------------------------------------------
 
+    _addPrescriptionAfterSubmit = addPrescription;
     context.read<FamerfollowupBloc>().add(
       SubmitFollowupEvent(
         farmerId: widget.farmerId,
@@ -914,7 +924,7 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
                   .state
                   .menus
                   .any((menu) => menu.menuId == '94');
-              if (canShowCropPrescription) {
+              if (_addPrescriptionAfterSubmit && canShowCropPrescription) {
                 context.go(AppRouter.schedule, extra: widget.farmer);
               } else {
                 context.go(AppRouter.home);
@@ -1034,12 +1044,9 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
                       if (canShowCropPrescription) ...[
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: loading
+                            onPressed: loading || !_isFormReady
                                 ? null
-                                : () => context.push(
-                                    AppRouter.schedule,
-                                    extra: widget.farmer,
-                                  ),
+                                : _submitFollowup,
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 54),
                               padding: const EdgeInsets.symmetric(
@@ -1049,18 +1056,30 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
                                 borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            child: Text(
-                              'Crop Prescription',
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.button,
-                            ),
+                            child: loading && !_addPrescriptionAfterSubmit
+                                ? const SizedBox(
+                                    height: 23,
+                                    width: 23,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                    ),
+                                  )
+                                : Text(
+                                    'Submit Follow-up',
+                                    textAlign: TextAlign.center,
+                                    style: AppTextStyles.button,
+                                  ),
                           ),
                         ),
                         const SizedBox(width: 12),
                       ],
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: loading ? null : _submitFollowup,
+                          onPressed: loading || !_isFormReady
+                              ? null
+                              : () => _submitFollowup(
+                                  addPrescription: canShowCropPrescription,
+                                ),
                           style: ElevatedButton.styleFrom(
                             minimumSize: const Size(0, 54),
                             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1073,7 +1092,10 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          child: loading
+                          child:
+                              loading &&
+                                  (_addPrescriptionAfterSubmit ||
+                                      !canShowCropPrescription)
                               ? SizedBox(
                                   height: 23,
                                   width: 23,
@@ -1356,6 +1378,7 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
       key: _fieldKeys['remark'],
       focusNode: _fieldFocus['remark'],
       controller: remarkController,
+      onChanged: (_) => setState(() {}),
       maxLines: 5,
       minLines: 4,
       textInputAction: TextInputAction.newline,
@@ -1370,11 +1393,8 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
       ),
 
       validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return 'Please enter remark';
-        }
-
-        if (value.trim().length < 3) {
+        final remark = value?.trim() ?? '';
+        if (remark.isNotEmpty && remark.length < 3) {
           return 'Remark is too short';
         }
 
@@ -1651,7 +1671,7 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
 
           Expanded(
             child: Text(
-              'Add the next follow-up date and a clear remark so the farmer interaction can be tracked properly.',
+              'Add the next follow-up date and an optional remark to track the farmer interaction.',
               style: AppTextStyles.bodySmall.copyWith(
                 color: context.appOnCard,
                 height: 1.4,
