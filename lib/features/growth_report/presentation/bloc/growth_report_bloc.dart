@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/growth_dealer_search.dart';
@@ -9,45 +12,28 @@ import '../../domain/usecases/search_growth_dealers_usecase.dart';
 import 'growth_report_event.dart';
 import 'growth_report_state.dart';
 
-class GrowthReportBloc
-    extends Bloc<
-        GrowthReportEvent,
-        GrowthReportState> {
-  final GetGrowthReportUseCase
-      getGrowthReportUseCase;
+class GrowthReportBloc extends Bloc<GrowthReportEvent, GrowthReportState> {
+  final GetGrowthReportUseCase getGrowthReportUseCase;
 
-  final SearchGrowthDealersUseCase
-      searchGrowthDealersUseCase;
+  final SearchGrowthDealersUseCase searchGrowthDealersUseCase;
 
   GrowthReportBloc({
     required this.getGrowthReportUseCase,
     required this.searchGrowthDealersUseCase,
-  }) : super(
-          const GrowthReportState(),
-        ) {
-    on<GetGrowthReportEvent>(
-      _getGrowthReport,
-    );
+  }) : super(const GrowthReportState()) {
+    on<GetGrowthReportEvent>(_getGrowthReport);
 
-    on<LoadMoreGrowthReportEvent>(
-      _loadMoreGrowth,
-    );
+    on<LoadMoreGrowthReportEvent>(_loadMoreGrowth);
 
-    on<SearchGrowthDealersEvent>(
-      _searchDealers,
-    );
+    on<SearchGrowthDealersEvent>(_searchDealers);
 
-    on<LoadMoreGrowthDealersEvent>(
-      _loadMoreDealers,
-    );
+    on<LoadMoreGrowthDealersEvent>(_loadMoreDealers);
 
-    on<ClearGrowthDealerSearchEvent>(
-      _clearDealerSearch,
-    );
+    on<ClearGrowthDealerSearchEvent>(_clearDealerSearch);
 
-    on<ResetGrowthReportEvent>(
-      _reset,
-    );
+    on<ResetGrowthReportEvent>(_reset);
+
+    on<GetTalukasEvent>(_onGetTaluka);
   }
 
   // ============================================================
@@ -60,110 +46,78 @@ class GrowthReportBloc
   ) async {
     emit(
       state.copyWith(
-        status:
-            GrowthReportStatus.loading,
+        status: GrowthReportStatus.loading,
 
-        dealers:
-            [],
+        dealers: [],
 
-        totals:
-            [],
+        totals: [],
 
-        compareYears:
-            [],
+        compareYears: [],
 
-        userId:
-            event.userId,
+        userId: event.userId,
 
-        selectedYears:
-            event.years,
+        selectedYears: event.years,
 
-        selectedDealerId:
-            event.dealerId,
+        selectedDealerId: event.dealerId,
+        talukaId: event.talukaId,
+        type: event.type,
 
-        startLimit:
-            0,
+        startLimit: 0,
 
-        totalRows:
-            0,
+        totalRows: 0,
 
-        loadingMore:
-            false,
+        loadingMore: false,
 
-        hasMore:
-            true,
+        hasMore: true,
 
-        errorMessage:
-            '',
+        errorMessage: '',
       ),
     );
 
     try {
-      final GrowthReport result =
-          await getGrowthReportUseCase(
-        userId:
-            event.userId,
+      final GrowthReport result = await getGrowthReportUseCase(
+        userId: event.userId,
 
-        years:
-            event.years,
+        years: event.years,
 
-        dealerId:
-            event.dealerId,
+        dealerId: event.dealerId,
 
-        startLimit:
-            0,
+        startLimit: 0,
+        talukaId: event.talukaId,
+        type: event.type,
       );
 
-      final int loaded =
-          result.dealers.length;
+      final int loaded = result.dealers.length;
 
       emit(
         state.copyWith(
-          status:
-              GrowthReportStatus.success,
+          status: GrowthReportStatus.success,
 
-          dealers:
-              result.dealers,
+          dealers: result.dealers,
 
-          totals:
-              result.totals,
+          totals: result.totals,
 
-          compareYears:
-              result.compareYears,
+          compareYears: result.compareYears,
 
-          yearsSelected:
-              result.yearsSelected,
+          yearsSelected: result.yearsSelected,
 
-          fromYear:
-              result.fromYear,
+          fromYear: result.fromYear,
 
-          toYear:
-              result.toYear,
+          toYear: result.toYear,
 
-          totalRows:
-              result.totalRows,
+          totalRows: result.totalRows,
 
-          startLimit:
-              loaded,
+          startLimit: loaded,
 
-          hasMore:
-              loaded <
-                  result.totalRows,
+          hasMore: loaded < result.totalRows,
         ),
       );
     } catch (e) {
       emit(
         state.copyWith(
-          status:
-              GrowthReportStatus.failure,
+          status: GrowthReportStatus.failure,
 
-          errorMessage:
-              e
-                  .toString()
-                  .replaceFirst(
-                    'Exception: ',
-                    '',
-                  ),
+          errorMessage: e.toString().replaceFirst('Exception: ', ''),
         ),
       );
     }
@@ -177,85 +131,53 @@ class GrowthReportBloc
     LoadMoreGrowthReportEvent event,
     Emitter<GrowthReportState> emit,
   ) async {
-    if (state.loadingMore ||
-        !state.hasMore ||
-        state.userId.isEmpty) {
+    if (state.loadingMore || !state.hasMore || state.userId.isEmpty) {
       return;
     }
 
-    emit(
-      state.copyWith(
-        loadingMore:
-            true,
-      ),
-    );
+    emit(state.copyWith(loadingMore: true));
 
     try {
-      final GrowthReport result =
-          await getGrowthReportUseCase(
-        userId:
-            state.userId,
+      final GrowthReport result = await getGrowthReportUseCase(
+        userId: state.userId,
 
-        years:
-            state.selectedYears,
+        years: state.selectedYears,
 
-        dealerId:
-            state.selectedDealerId,
+        dealerId: state.selectedDealerId,
 
-        startLimit:
-            state.startLimit,
+        startLimit: state.startLimit,
+        talukaId: state.talukaId,
+        type: state.type,
       );
 
-      final Map<String, GrowthDealer>
-          map = {
-        for (final item
-            in state.dealers)
-          item.dealerId:
-              item,
+      final Map<String, GrowthDealer> map = {
+        for (final item in state.dealers) item.dealerId: item,
       };
 
-      for (final item
-          in result.dealers) {
-        map[item.dealerId] =
-            item;
+      for (final item in result.dealers) {
+        map[item.dealerId] = item;
       }
 
-      final combined =
-          map.values.toList();
+      final combined = map.values.toList();
 
       emit(
         state.copyWith(
-          dealers:
-              combined,
+          dealers: combined,
 
-          totals:
-              result.totals.isEmpty
-                  ? state.totals
-                  : result.totals,
+          totals: result.totals.isEmpty ? state.totals : result.totals,
 
-          totalRows:
-              result.totalRows,
+          totalRows: result.totalRows,
 
-          startLimit:
-              combined.length,
+          startLimit: combined.length,
 
           hasMore:
-              combined.length <
-                      result.totalRows &&
-                  result.dealers
-                      .isNotEmpty,
+              combined.length < result.totalRows && result.dealers.isNotEmpty,
 
-          loadingMore:
-              false,
+          loadingMore: false,
         ),
       );
     } catch (_) {
-      emit(
-        state.copyWith(
-          loadingMore:
-              false,
-        ),
-      );
+      emit(state.copyWith(loadingMore: false));
     }
   }
 
@@ -269,76 +191,52 @@ class GrowthReportBloc
   ) async {
     emit(
       state.copyWith(
-        dealerSearchStatus:
-            GrowthDealerSearchStatus.loading,
+        dealerSearchStatus: GrowthDealerSearchStatus.loading,
 
-        dealerSuggestions:
-            [],
+        dealerSuggestions: [],
 
-        dealerSearchText:
-            event.searchText,
+        dealerSearchText: event.searchText,
 
-        dealerStartLimit:
-            0,
+        dealerStartLimit: 0,
 
-        dealerLoadingMore:
-            false,
+        dealerLoadingMore: false,
 
-        dealerHasMore:
-            true,
+        dealerHasMore: true,
 
-        dealerError:
-            '',
+        dealerError: '',
       ),
     );
 
     try {
-      final List<GrowthDealerSearch>
-          result =
-          await searchGrowthDealersUseCase(
-        userId:
-            event.userId,
+      final List<GrowthDealerSearch> result = await searchGrowthDealersUseCase(
+        userId: event.userId,
 
-        searchText:
-            event.searchText,
+        searchText: event.searchText,
 
-        startLimit:
-            0,
+        startLimit: 0,
       );
 
       emit(
         state.copyWith(
-          dealerSearchStatus:
-              GrowthDealerSearchStatus.success,
+          dealerSearchStatus: GrowthDealerSearchStatus.success,
 
-          dealerSuggestions:
-              result,
+          dealerSuggestions: result,
 
-          dealerStartLimit:
-              result.length,
+          dealerStartLimit: result.length,
 
           // Your API does not return total count.
           // If result is empty, pagination definitely ended.
-          dealerHasMore:
-              result.isNotEmpty,
+          dealerHasMore: result.isNotEmpty,
 
-          dealerLoadingMore:
-              false,
+          dealerLoadingMore: false,
         ),
       );
     } catch (e) {
       emit(
         state.copyWith(
-          dealerSearchStatus:
-              GrowthDealerSearchStatus.failure,
+          dealerSearchStatus: GrowthDealerSearchStatus.failure,
 
-          dealerError:
-              e
-                  .toString()
-                  .replaceFirst(
-                    'Exception: ',
-                    '',
-                  ),
+          dealerError: e.toString().replaceFirst('Exception: ', ''),
         ),
       );
     }
@@ -358,64 +256,40 @@ class GrowthReportBloc
       return;
     }
 
-    emit(
-      state.copyWith(
-        dealerLoadingMore:
-            true,
-      ),
-    );
+    emit(state.copyWith(dealerLoadingMore: true));
 
     try {
-      final result =
-          await searchGrowthDealersUseCase(
-        userId:
-            state.userId,
+      final result = await searchGrowthDealersUseCase(
+        userId: state.userId,
 
-        searchText:
-            state.dealerSearchText,
+        searchText: state.dealerSearchText,
 
-        startLimit:
-            state.dealerStartLimit,
+        startLimit: state.dealerStartLimit,
       );
 
-      final Map<String, GrowthDealerSearch>
-          map = {
-        for (final item
-            in state.dealerSuggestions)
-          item.dealerId:
-              item,
+      final Map<String, GrowthDealerSearch> map = {
+        for (final item in state.dealerSuggestions) item.dealerId: item,
       };
 
       for (final item in result) {
-        map[item.dealerId] =
-            item;
+        map[item.dealerId] = item;
       }
 
-      final combined =
-          map.values.toList();
+      final combined = map.values.toList();
 
       emit(
         state.copyWith(
-          dealerSuggestions:
-              combined,
+          dealerSuggestions: combined,
 
-          dealerStartLimit:
-              combined.length,
+          dealerStartLimit: combined.length,
 
-          dealerHasMore:
-              result.isNotEmpty,
+          dealerHasMore: result.isNotEmpty,
 
-          dealerLoadingMore:
-              false,
+          dealerLoadingMore: false,
         ),
       );
     } catch (_) {
-      emit(
-        state.copyWith(
-          dealerLoadingMore:
-              false,
-        ),
-      );
+      emit(state.copyWith(dealerLoadingMore: false));
     }
   }
 
@@ -429,26 +303,19 @@ class GrowthReportBloc
   ) {
     emit(
       state.copyWith(
-        dealerSearchStatus:
-            GrowthDealerSearchStatus.initial,
+        dealerSearchStatus: GrowthDealerSearchStatus.initial,
 
-        dealerSuggestions:
-            [],
+        dealerSuggestions: [],
 
-        dealerSearchText:
-            '',
+        dealerSearchText: '',
 
-        dealerStartLimit:
-            0,
+        dealerStartLimit: 0,
 
-        dealerLoadingMore:
-            false,
+        dealerLoadingMore: false,
 
-        dealerHasMore:
-            true,
+        dealerHasMore: true,
 
-        dealerError:
-            '',
+        dealerError: '',
       ),
     );
   }
@@ -457,12 +324,50 @@ class GrowthReportBloc
   // RESET
   // ============================================================
 
-  void _reset(
-    ResetGrowthReportEvent event,
+  void _reset(ResetGrowthReportEvent event, Emitter<GrowthReportState> emit) {
+    emit(const GrowthReportState());
+  }
+
+  FutureOr<void> _onGetTaluka(
+    GetTalukasEvent event,
     Emitter<GrowthReportState> emit,
-  ) {
-    emit(
-      const GrowthReportState(),
+  ) async {
+    debugPrint(
+      'GET TALUKAS -> '
+      'userId=${event.userId}, ',
     );
+
+    emit(
+      state.copyWith(
+        dealerSearchStatus: GrowthDealerSearchStatus.loading,
+        talukas: const [],
+        errorMessage: '',
+      ),
+    );
+
+    try {
+      final talukas = await searchGrowthDealersUseCase.getTalukas(
+        userId: event.userId,
+      );
+
+      debugPrint('GET TALUKAS SUCCESS -> ${talukas.length}');
+
+      emit(
+        state.copyWith(
+          dealerSearchStatus: GrowthDealerSearchStatus.success,
+          talukas: talukas,
+          errorMessage: '',
+        ),
+      );
+    } catch (e) {
+      debugPrint('GET TALUKAS ERROR = $e');
+
+      emit(
+        state.copyWith(
+          dealerSearchStatus: GrowthDealerSearchStatus.failure,
+          errorMessage: e.toString(),
+        ),
+      );
+    }
   }
 }

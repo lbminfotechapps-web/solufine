@@ -21,6 +21,7 @@ class AddScheduleRemoteDataSourceImpl implements AddScheduleRemoteDataSource {
       'empId': payload['empId'].toString(),
       'plotId': payload['plotId'].toString(),
       'farmerId': payload['farmerId'].toString(),
+      'dealerIds': (payload['dealerIds'] as List? ?? const []).join(','),
       'scheduleDate': payload['scheduleDate'].toString(),
       'details': jsonEncode(payload['details']),
       'remark': (payload['remark'] ?? '').toString(),
@@ -41,6 +42,7 @@ class AddScheduleRemoteDataSourceImpl implements AddScheduleRemoteDataSource {
     debugPrint('empId: ${postData['empId']}');
     debugPrint('plotId: ${postData['plotId']}');
     debugPrint('farmerId: ${postData['farmerId']}');
+    debugPrint('dealerIds: ${postData['dealerIds']}');
     debugPrint('scheduleDate: ${postData['scheduleDate']}');
     debugPrint('details: ${postData['details']}');
     debugPrint('remark: ${postData['remark']}');

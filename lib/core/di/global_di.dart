@@ -128,6 +128,7 @@ await ThemeDI.register(sl);
   await initSuccessStoryDi();
   await initDsiDi();
   await initFieldVisitDi();
+  await initComplaintFormDi();
    initQuizDI();
 
 }

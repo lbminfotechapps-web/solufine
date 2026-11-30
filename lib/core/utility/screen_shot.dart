@@ -93,7 +93,7 @@ class _NextScreenState extends State<NextScreen> {
       // Navigator context is guaranteed to be within the Navigator's tree.
       await showDialog<void>(
         context: navigator.context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         builder: (_) =>
             _ScreenshotDialog(screenshotBytes: bytes, upload: uploadScreenshot),
       );
@@ -123,7 +123,7 @@ class _NextScreenState extends State<NextScreen> {
     }
     await showDialog<void>(
       context: navigator.context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder: (_) => _ScreenshotDialog(
         screenshotBytes: screenshotBytes,
         upload: uploadScreenshot,
@@ -401,7 +401,7 @@ class _ScreenshotDialogState extends State<_ScreenshotDialog> {
             children: [
               const Center(
                 child: Text(
-                  'Screenshot Preview',
+                  'Report Bug',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
