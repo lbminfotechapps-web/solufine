@@ -50,6 +50,8 @@ class ScheduleListModel extends ScheduleListEntity {
     super.remark,
     super.status,
     required super.details,
+    required super.outletName,
+    required super.waterQty,
   });
 
   factory ScheduleListModel.fromJson(
@@ -87,6 +89,8 @@ class ScheduleListModel extends ScheduleListEntity {
       plotName: read('fld_plot_name'),
       remark: read('fld_remark'),
       status: read('fld_status') == '1' ? '1' : '0',
+      waterQty: read('fld_water_qty'),
+      outletName: read('fld_outlet_name'),
       details: List.unmodifiable(details),
     );
   }
