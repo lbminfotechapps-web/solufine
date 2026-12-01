@@ -19,13 +19,6 @@ class AuthDatasource {
     String macAddress,
   ) async {
     try {
-      print('Login request data:');
-      print('username/email: $username');
-      print('fcmToken: $fcmToken');
-      print('password: $password');
-      print('mobileInfo: $mobileInfo');
-      print('macAddress: $macAddress');
-
       final response = await dioClient.client.post(
         ApiClient.login,
         data: FormData.fromMap({
@@ -37,11 +30,11 @@ class AuthDatasource {
         }),
       );
 
-      print('Login response: ${response.data}');
-      print('Response type: ${response.data.runtimeType}');
-      final Map<String, dynamic> jsonData = jsonDecode(
-        response.data.toString(),
-      );
+      final body = response.data;
+      final jsonData = body is String ? jsonDecode(body) : body;
+      if (jsonData is! Map<String, dynamic>) {
+        throw const FormatException('Invalid login response');
+      }
       return LoginModel.fromJson(jsonData);
     } on DioException catch (e) {
       print('Dio error: ${e.message}');

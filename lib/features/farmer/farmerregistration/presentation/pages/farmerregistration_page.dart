@@ -866,6 +866,18 @@ class _FarmerregistrationPageState extends State<FarmerregistrationPage> {
 
       body: BlocConsumer<StateBloc, StatsState>(
         listener: (context, state) async {
+          if (!_submissionSent &&
+              state.status == StatesStatus.sucess &&
+              (_selectedStateId == null || _selectedStateId == '0')) {
+            final availableStates = state.statentity.where(
+              (item) => item.stateId.trim().isNotEmpty && item.stateId != '0',
+            );
+            if (availableStates.length == 1) {
+              await _onStateSelected(availableStates.single.stateId);
+              return;
+            }
+          }
+
           if (!isLoading || !_submissionSent) return;
           if (state.status == StatesStatus.farmerRegiSuccess) {
             setState(() {

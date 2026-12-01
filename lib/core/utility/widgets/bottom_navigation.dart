@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/theme/app_dynamic_colors.dart';
+import 'package:solufine/core/utility/auto_logout_service.dart';
 import 'package:solufine/core/utility/tab_refresh.dart';
 import 'package:solufine/core/di/auth_di.dart';
 import 'package:solufine/features/auth/provider/auth_provider.dart';
@@ -15,8 +19,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-
-
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.navigationShell});
 
@@ -26,9 +28,20 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => HomeShellState();
 }
 
-class HomeShellState extends State<HomeShell> {
+//class HomeShellState extends State<HomeShell> {
+
+class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   GoRouterDelegate? _routerDelegate;
   late final AuthProvider _authProvider;
+
+  // NEW: AUTO LOGOUT VARIABLES
+  final _autoLogoutService = AutoLogoutService(DioClient());
+  int _authGeneration = 0;
+  Timer? _sessionCheckTimer;
+  Future<bool>? _sessionCheck;
+  bool _isRefreshingHome = false;
+  bool _isAutoLoggingOut = false;
+  bool _refreshPending = false;
 
   List<int> get _visibleTabIndices => _userId > 0 ? [0, 1, 2, 3] : [0, 3];
 
@@ -67,10 +80,33 @@ class HomeShellState extends State<HomeShell> {
     ),
   ];
 
+  // @override
+  // void initState() {
+  //   super.initState();
+  //   _authProvider = sl<AuthProvider>();
+  //   _authProvider.addListener(_onAuthChanged);
+
+  //   WidgetsBinding.instance.addPostFrameCallback((_) async {
+  //     if (!mounted) return;
+
+  //     await _refreshHome();
+  //   });
+  // }
+
   @override
   void initState() {
     super.initState();
+
+    // NEW: APPLICATION LIFECYCLE OBSERVER
+    WidgetsBinding.instance.addObserver(this);
+    _sessionCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_checkStoredSession());
+      }
+    });
+
     _authProvider = sl<AuthProvider>();
+
     _authProvider.addListener(_onAuthChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -78,6 +114,23 @@ class HomeShellState extends State<HomeShell> {
 
       await _refreshHome();
     });
+  }
+
+  // NEW: CHECK AUTO LOGOUT WHEN APP RESUMES
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    if (state == AppLifecycleState.resumed) {
+      if (!mounted || _isAutoLoggingOut) {
+        return;
+      }
+
+      debugPrint('APP RESUMED: CHECK AUTO LOGOUT');
+
+      _refreshHome();
+    }
   }
 
   @override
@@ -92,15 +145,37 @@ class HomeShellState extends State<HomeShell> {
     delegate.addListener(_checkHomeNavigation);
   }
 
+  // void _onAuthChanged() {
+  //   if (!mounted || _authProvider.isChecking) return;
+  //   _refreshHome();
+  // }
+
   void _onAuthChanged() {
-    if (!mounted || _authProvider.isChecking) return;
+    if (!mounted || _authProvider.isChecking || _isAutoLoggingOut) {
+      return;
+    }
+
+    _authGeneration++; // NEW: invalidate old in-flight checks
     _refreshHome();
   }
 
+  // @override
+  // void dispose() {
+  //   _authProvider.removeListener(_onAuthChanged);
+  //   _routerDelegate?.removeListener(_checkHomeNavigation);
+  //   super.dispose();
+  // }
+
   @override
   void dispose() {
+    // NEW
+    _sessionCheckTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+
     _authProvider.removeListener(_onAuthChanged);
+
     _routerDelegate?.removeListener(_checkHomeNavigation);
+
     super.dispose();
   }
 
@@ -171,7 +246,250 @@ class HomeShellState extends State<HomeShell> {
     });
   }
 
+  // Future<void> _refreshHome() async {
+  //   try {
+  //     final userData = await SecureStorage.instance.getUserData();
+
+  //     final userId = int.tryParse(userData?['user_id']?.toString() ?? '') ?? 0;
+
+  //     final storedUserName = userData?['user_name']?.toString() ?? '';
+
+  //     final userName = storedUserName.trim().isEmpty ? 'user' : storedUserName;
+
+  //     if (!mounted) return;
+
+  //     setState(() {
+  //       _userId = userId;
+  //       _username = userName;
+  //       _isUserLoaded = true;
+  //     });
+
+  //     // Refresh the retained Home widget's user data and employee status too.
+  //     TabRefresh.home.refresh();
+
+  //     final String loginStatus = userId == 0 ? '0' : '1';
+
+  //     if (!mounted) return;
+
+  //     debugPrint('CALLING MENU API');
+
+  //     context.read<HomeBloc>().add(GetMenuEvent(userId, loginStatus));
+
+  //     if (userId == 0) {
+  //       return;
+  //     }
+
+  //     final now = DateTime.now();
+
+  //     final startDate = DateTime(now.year, now.month - 1, now.day);
+
+  //     final searchFromDate = DateFormat('yyyy-MM-dd').format(startDate);
+
+  //     final searchToDate = DateFormat('yyyy-MM-dd').format(now);
+
+  //     if (!mounted) return;
+
+  //     debugPrint('CALLING HOME VISIT API');
+
+  //     context.read<HomeBloc>().add(GetHomeVisitEvent(userId.toString()));
+
+  //     context.read<QuickAcessBloc>().add(PunchStatEvent(userId));
+
+  //     context.read<HomeBloc>().add(
+  //       VisitGraphCountEvent(userId, searchFromDate, searchToDate),
+  //     );
+
+  //     context.read<HomeBloc>().add(
+  //       GetInpunchPendingEvent(userId: userId.toString()),
+  //     );
+  //   } catch (e, stackTrace) {
+  //     if (mounted) {
+  //       setState(() {
+  //         _userId = 0;
+  //         _username = 'user';
+  //         _isUserLoaded = true;
+  //       });
+  //     }
+  //   }
+  // }
+
+  Future<bool> _checkStoredSession() async {
+    if (!mounted || _isAutoLoggingOut) return true;
+    if (!_authProvider.isLoggedIn || _authProvider.isChecking) return false;
+
+    final generation = _authGeneration;
+    try {
+      final user = await SecureStorage.instance.getUserData();
+      if (!mounted || generation != _authGeneration) return true;
+
+      return await _checkAutoLogout(
+        user?['user_id']?.toString().trim() ?? '',
+        user?['session_id']?.toString(),
+        generation,
+        loginFcmToken: user?['login_fcm_token']?.toString(),
+      );
+    } catch (error) {
+      debugPrint(
+        'Unable to read the session for auto logout: ${error.runtimeType}',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> _checkAutoLogout(
+    String userId,
+    String? sessionId,
+    int generation, {
+    String? loginFcmToken,
+  }) async {
+    if (!mounted || _isAutoLoggingOut) return true;
+    if (userId.isEmpty || userId == '0') return false;
+
+    final pending = _sessionCheck;
+    if (pending != null) return pending;
+
+    final check = _runAutoLogoutCheck(
+      userId,
+      sessionId,
+      generation,
+      loginFcmToken: loginFcmToken,
+    );
+    _sessionCheck = check;
+    try {
+      return await check;
+    } finally {
+      _sessionCheck = null;
+    }
+  }
+
+  Future<bool> _runAutoLogoutCheck(
+    String userId,
+    String? sessionId,
+    int generation, {
+    String? loginFcmToken,
+  }) async {
+    try {
+      // CALL AUTO LOGOUT API
+
+      final result = await _autoLogoutService.checkAutoLogout(
+        userId: userId,
+        sessionId: sessionId,
+        loginFcmToken: loginFcmToken,
+      );
+
+      if (!mounted) return true;
+
+      // CHECK AUTHENTICATION CHANGES
+
+      if (generation != _authGeneration) {
+        _refreshPending = true;
+
+        return true;
+      }
+
+      // VALID SESSION
+
+      if (result == AutoLogoutResult.valid) {
+        debugPrint('AUTO LOGOUT: SESSION VALID');
+
+        return false;
+      }
+
+      // NETWORK OR API FAILURE
+
+      if (result == AutoLogoutResult.unavailable) {
+        debugPrint('AUTO LOGOUT: CHECK UNAVAILABLE');
+
+        return false;
+      }
+
+      // VERIFY CURRENT USER
+
+      final current = await SecureStorage.instance.getUserData();
+
+      if (!mounted) return true;
+
+      final currentUserId = current?['user_id']?.toString().trim() ?? '';
+
+      final currentSessionId = current?['session_id']?.toString();
+
+      // IMPORTANT:
+      // DO NOT LOGOUT NEW USER USING OLD RESPONSE
+
+      if (generation != _authGeneration ||
+          currentUserId != userId ||
+          currentSessionId != sessionId) {
+        debugPrint('AUTO LOGOUT SKIPPED: USER CHANGED');
+
+        _refreshPending = true;
+
+        return true;
+      }
+
+      // AUTO LOGOUT START
+
+      _isAutoLoggingOut = true;
+
+      debugPrint('========== AUTO LOGOUT ==========');
+      debugPrint('LOGOUT USER ID: $userId');
+
+      await _authProvider.logout();
+
+      if (!mounted) return true;
+
+      // RESET USER DATA
+
+      setState(() {
+        _userId = 0;
+        _username = 'user';
+        _isUserLoaded = true;
+      });
+
+      _refreshPending = false;
+
+      // NAVIGATE TO LOGIN
+
+      context.go(AppRouter.login);
+
+      debugPrint('AUTO LOGOUT SUCCESS');
+
+      return true;
+    } catch (e, stackTrace) {
+      debugPrint('AUTO LOGOUT ERROR: $e');
+      debugPrint('$stackTrace');
+
+      if (_isAutoLoggingOut && mounted) {
+        setState(() {
+          _isUserLoaded = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to clear expired session. '
+              'Please restart the application.',
+            ),
+          ),
+        );
+
+        return true;
+      }
+
+      return false;
+    } finally {
+      _isAutoLoggingOut = false;
+    }
+  }
+
+  // UPDATED: serialize refreshes and check session before Home APIs.
   Future<void> _refreshHome() async {
+    if (!mounted || _isAutoLoggingOut) return;
+    if (_isRefreshingHome) {
+      _refreshPending = true;
+      return;
+    }
+    _isRefreshingHome = true;
+    final generation = _authGeneration;
     try {
       final userData = await SecureStorage.instance.getUserData();
 
@@ -182,6 +500,26 @@ class HomeShellState extends State<HomeShell> {
       final userName = storedUserName.trim().isEmpty ? 'user' : storedUserName;
 
       if (!mounted) return;
+
+      // NEW: auto logout before authenticated Home APIs.
+      final sessionId = userData?['session_id']?.toString();
+      if (userId > 0 &&
+          await _checkAutoLogout(
+            userId.toString(),
+            sessionId,
+            generation,
+            loginFcmToken: userData?['login_fcm_token']?.toString(),
+          )) {
+        return;
+      }
+      final latest = await SecureStorage.instance.getUserData();
+      if (!mounted) return;
+      if (generation != _authGeneration ||
+          (int.tryParse(latest?['user_id']?.toString() ?? '') ?? 0) != userId ||
+          latest?['session_id']?.toString() != sessionId) {
+        _refreshPending = true;
+        return;
+      }
 
       setState(() {
         _userId = userId;
@@ -235,16 +573,33 @@ class HomeShellState extends State<HomeShell> {
           _isUserLoaded = true;
         });
       }
+    } finally {
+      _isRefreshingHome = false;
+      final pending = _refreshPending;
+      _refreshPending = false;
+      if (mounted && pending && !_isAutoLoggingOut) {
+        Future.microtask(() {
+          if (mounted) _refreshHome();
+        });
+      }
     }
   }
 
-  void _onTabTapped(int index) {
+  Future<void> _onAiTapped() async {
+    if (await _checkStoredSession() || !mounted) return;
+    context.push(AppRouter.ai);
+  }
+
+  Future<void> _onTabTapped(int index) async {
     final visibleTabIndices = _visibleTabIndices;
     if (index < 0 || index >= visibleTabIndices.length) {
       return;
     }
 
     final branchIndex = visibleTabIndices[index];
+    if (branchIndex != 0 && await _checkStoredSession()) return;
+    if (!mounted || _isAutoLoggingOut) return;
+
     final currentIndex = widget.navigationShell.currentIndex;
     // Refresh on every tap, including the active tab. Record the destination
     // first to avoid a duplicate Home refresh from the route listener.
@@ -545,7 +900,7 @@ class HomeShellState extends State<HomeShell> {
                                   child: Tooltip(
                                     message: 'AI assistant',
                                     child: GestureDetector(
-                                      onTap: () => context.push(AppRouter.ai),
+                                      onTap: _onAiTapped,
                                       child: Container(
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
@@ -568,17 +923,17 @@ class HomeShellState extends State<HomeShell> {
                                           ],
                                         ),
 
-                                        child: 
-                                        // Image.asset(
-                                        //   'assets/icons/ai.png',
-                                        //   width: 20,
-                                        //   color: selectedColor,
-                                        // ),
-                                         Icon(
-                                          Icons.auto_awesome_rounded,
-                                          color: selectedColor,
-                                          size: 28,
-                                        ),
+                                        child:
+                                            // Image.asset(
+                                            //   'assets/icons/ai.png',
+                                            //   width: 20,
+                                            //   color: selectedColor,
+                                            // ),
+                                            Icon(
+                                              Icons.auto_awesome_rounded,
+                                              color: selectedColor,
+                                              size: 28,
+                                            ),
                                       ),
                                     ),
                                   ),
@@ -777,7 +1132,7 @@ class HomeShellState extends State<HomeShell> {
                                   child: Tooltip(
                                     message: 'AI assistant',
                                     child: GestureDetector(
-                                      onTap: () => context.push(AppRouter.ai),
+                                      onTap: _onAiTapped,
                                       child: Container(
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,

@@ -29,6 +29,8 @@ class LoginRepoImp implements LoginRepository {
 
       await secureStorage.saveUserData({
         'user_id': response.userId,
+        'session_id': response.sessionId,
+        'login_fcm_token': fcmToken,
         'user_name': response.userName,
         'user_email': response.userEmail,
         'daKm': response.daKm,
