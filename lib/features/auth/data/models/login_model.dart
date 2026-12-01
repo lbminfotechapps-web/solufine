@@ -1,7 +1,10 @@
 import 'package:solufine/features/auth/domain/entity/login_entity.dart';
 
 class LoginModel extends UserLoginEntity {
+  final String? sessionId;
+
   const LoginModel({
+    this.sessionId,
     super.status,
     super.userId,
     super.userName,
@@ -33,6 +36,7 @@ class LoginModel extends UserLoginEntity {
 
   factory LoginModel.fromJson(Map<String, dynamic> json) {
     return LoginModel(
+      sessionId: (json['session_id'] ?? json['sessionId'])?.toString(),
       status: json['status']?.toString(),
       userId: json['user_id']?.toString(),
       userName: json['user_name']?.toString(),

@@ -31,7 +31,7 @@ import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acce
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
 
 class DealerFollowupAdd extends StatefulWidget {
-  const DealerFollowupAdd({super.key});
+  const DealerFollowupAdd({super.key}); 
 
   @override
   State<DealerFollowupAdd> createState() => _DealerFollowupAddState();
@@ -725,6 +725,18 @@ class _DealerFollowupAddState extends State<DealerFollowupAdd> {
           ),
       body: BlocConsumer<AddDealerVisitBlock, AddDealerVisitState>(
         listener: (context, state) async {
+          if (!_submissionSent &&
+              state.addLeaveStatus == AddDealerVisitStatus.success &&
+              (_selectedStateId == null || _selectedStateId == '0')) {
+            final stateIds = state.statentity
+                .map((item) => item.stateId.trim())
+                .where((id) => id.isNotEmpty && id != '0')
+                .toSet();
+            if (stateIds.length == 1) {
+              _onStateSelected(stateIds.single, state);
+            }
+          }
+
           if (!isLoading || !_submissionSent) return;
           if (state.addLeaveStatus == AddDealerVisitStatus.dealerAddedSuccess) {
             _clearCapturedImage();

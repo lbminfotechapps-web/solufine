@@ -17,7 +17,7 @@ class LoginUsecase {
       // GET FCM TOKEN
       // ==========================================================
 
-      final String? fcmToken = await FcmTokenService.instance.getFcmToken();
+      final String? fcmToken = await fcmTokenService.getFcmToken();
 
       // ==========================================================
       // DEVICE INFO

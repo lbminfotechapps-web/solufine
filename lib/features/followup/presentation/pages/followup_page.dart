@@ -966,7 +966,7 @@ Widget build(BuildContext context) {
                   tooltip: 'Add visit',
                   onPressed: () => _openVisit(item),
                   icon: Icon(
-                    Icons.add_location_alt_outlined,
+                    Icons.push_pin_rounded,
                     color: context.appPrimary,
                   ),
                 ),

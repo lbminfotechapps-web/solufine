@@ -1,4 +1,3 @@
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -18,28 +17,6 @@ class FcmTokenService {
   Future<String?> getFcmToken() async {
     try {
       // ========================================================
-      // REQUEST PERMISSION
-      // ========================================================
-
-      final settings = await _messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-
-      debugPrint(
-        'NOTIFICATION STATUS: '
-        '${settings.authorizationStatus}',
-      );
-
-      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
-          settings.authorizationStatus != AuthorizationStatus.provisional) {
-        debugPrint('Notification permission not granted');
-
-        return null;
-      }
-
-      // ========================================================
       // IOS - WAIT FOR APNS TOKEN
       // ========================================================
 
@@ -57,8 +34,6 @@ class FcmTokenService {
             debugPrint('======================================');
 
             debugPrint('APNS TOKEN AVAILABLE');
-
-            debugPrint(apnsToken);
 
             debugPrint('======================================');
 
@@ -84,13 +59,13 @@ class FcmTokenService {
       // GET FCM TOKEN
       // ========================================================
 
-      final String? token = await _messaging.getToken();
+      final String? token = await _messaging.getToken().timeout(
+        const Duration(seconds: 10),
+      );
 
       debugPrint('======================================');
 
       debugPrint('FCM TOKEN FOR LOGIN');
-
-      debugPrint(token);
 
       debugPrint('======================================');
 
@@ -120,8 +95,6 @@ class FcmTokenService {
         debugPrint('======================================');
 
         debugPrint('FCM TOKEN REFRESHED');
-
-        debugPrint(token);
 
         debugPrint('======================================');
 
