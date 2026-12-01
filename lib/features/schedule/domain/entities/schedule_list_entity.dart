@@ -41,6 +41,9 @@ class ScheduleListEntity {
   final String? remark;
   // Existing instances retained during hot reload can have no status yet.
   final String? status;
+
+  final String outletName;
+   final String waterQty;
   final List<ScheduleProductEntity> details;
 
   const ScheduleListEntity({
@@ -56,6 +59,8 @@ class ScheduleListEntity {
     this.remark = '',
     this.status = '0',
     required this.details,
+    required this.outletName,
+     required this.waterQty,
   });
 }
 

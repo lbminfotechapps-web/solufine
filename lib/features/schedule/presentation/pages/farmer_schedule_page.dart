@@ -46,6 +46,7 @@ class FarmerSchedulePage extends StatefulWidget {
 }
 
 class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
+  bool _showProductErrors = false;
   Color get _themeTint => Color.alphaBlend(
     context.primaryColor.withValues(alpha: 0.08),
     context.cardBackgroundColor,
@@ -128,32 +129,42 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
       _dealerLocationError = null;
     });
     try {
-      final position = await LocationUtil.instance.getCurrentLocation()
-          .timeout(const Duration(seconds: 20), onTimeout: () => null);
+      final position = await LocationUtil.instance.getCurrentLocation().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => null,
+      );
       final user = await SecureStorage.instance.getUserData();
       if (!mounted) return;
-      final userId = (user?['user_id'] ?? user?['userId'] ?? '').toString().trim();
+      final userId = (user?['user_id'] ?? user?['userId'] ?? '')
+          .toString()
+          .trim();
       if (position == null || userId.isEmpty || userId == '0') {
-        setState(() => _dealerLocationError = position == null
-            ? 'Enable location and allow access to find nearby dealers.'
-            : 'Please log in again to find nearby dealers.');
+        setState(
+          () => _dealerLocationError = position == null
+              ? 'Enable location and allow access to find nearby dealers.'
+              : 'Please log in again to find nearby dealers.',
+        );
         return;
       }
       setState(() => _dealerPosition = position);
-      _dealerBloc.add(DealerListEvent(
-        user_id: userId,
-        latitude: position.latitude.toString(),
-        longitude: position.longitude.toString(),
-        searchText: '',
-        type: 'Dealer',
-        startLimit: 0,
-      ));
+      _dealerBloc.add(
+        DealerListEvent(
+          user_id: userId,
+          latitude: position.latitude.toString(),
+          longitude: position.longitude.toString(),
+          searchText: '',
+          type: 'Dealer',
+          startLimit: 0,
+        ),
+      );
     } catch (_) {
-      if (mounted) setState(() => _dealerLocationError = 'Unable to load nearby dealers.');
+      if (mounted)
+        setState(() => _dealerLocationError = 'Unable to load nearby dealers.');
     } finally {
       if (mounted) setState(() => _loadingDealerLocation = false);
     }
   }
+
   void _toast(String message) {
     if (!mounted) return;
 
@@ -355,7 +366,6 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
   // ============================================================
 
   void _clearFarmerSearch() {
-
     farmerTimer?.cancel();
     farmerController.clear();
   }
@@ -378,7 +388,6 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
   }
 
   void _searchFarmer(String value) {
-
     farmerTimer?.cancel();
 
     final String search = value.trim();
@@ -737,15 +746,23 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nearby dealers (optional)', style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700)),
+          Text(
+            'Nearby dealers (optional)',
+            style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w700),
+          ),
           SizedBox(height: 8.h),
           if (_selectedDealers.isNotEmpty) ...[
             Wrap(
               spacing: 6,
-              children: _selectedDealers.entries.map((dealer) => InputChip(
-                label: Text(dealer.value),
-                onDeleted: () => setState(() => _selectedDealers.remove(dealer.key)),
-              )).toList(),
+              children: _selectedDealers.entries
+                  .map(
+                    (dealer) => InputChip(
+                      label: Text(dealer.value),
+                      onDeleted: () =>
+                          setState(() => _selectedDealers.remove(dealer.key)),
+                    ),
+                  )
+                  .toList(),
             ),
             SizedBox(height: 8.h),
           ],
@@ -753,93 +770,145 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
             const LinearProgressIndicator()
           else if (_dealerLocationError != null) ...[
             Text(_dealerLocationError!),
-            TextButton(onPressed: _loadNearbyDealers, child: const Text('Retry')),
+            TextButton(
+              onPressed: _loadNearbyDealers,
+              child: const Text('Retry'),
+            ),
           ] else
             TextFieldTapRegion(
               onTapOutside: (_) => _closeDealerDropdown(),
               child: ComplaintSearchDropdown(
-              visible: _showOutlets,
-              field: CustomTextFormField(
-                controller: _distributorController,
-                labelText: 'Dealer Name',
-                hintText: 'Search nearby dealers',
-                prefixIcon: Icons.person_outline_rounded,
-                suffixIcon: _distributorController.text.isEmpty ? Icons.search_rounded : Icons.close_rounded,
-                onSuffixIconTap: () {
-                  if (_distributorController.text.isNotEmpty) _distributorController.clear();
-                  _searchOutlet('');
-                },
-                onChanged: _searchOutlet,
-                onTap: () => setState(() => _showOutlets = true),
-              ),
-              options: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(child: BlocBuilder<DealerListBloc, DealerListState>(
-                bloc: _dealerBloc,
-                builder: (context, dealerState) {
-                  if (dealerState.status == DealerListStatus.loading) return const LinearProgressIndicator();
-                  if (dealerState.status == DealerListStatus.failure) {
-                    return Column(children: [
-                      Text(dealerState.errorMessage ?? 'Unable to load dealers'),
-                      TextButton(onPressed: _loadNearbyDealers, child: const Text('Retry')),
-                    ]);
-                  }
-                  final position = _dealerPosition;
-                  if (position == null) return const Text('Location is unavailable');
-                  final nearby = dealerState.dealerList.where((dealer) {
-                    final lat = double.tryParse(dealer.latitude?.trim() ?? '');
-                    final lon = double.tryParse(dealer.longitude?.trim() ?? '');
-                    return lat != null && lon != null && lat.isFinite && lon.isFinite && lat.abs() <= 90 && lon.abs() <= 180 && !(lat == 0 && lon == 0);
-                  }).toList();
-                  double distance(dynamic dealer) => Geolocator.distanceBetween(
-                    position.latitude, position.longitude,
-                    double.parse(dealer.latitude!.trim()), double.parse(dealer.longitude!.trim()),
-                  );
-                  nearby.sort((a, b) => distance(a).compareTo(distance(b)));
-                  final query = _distributorController.text.trim().toLowerCase();
-                  final outlets = nearby.take(5).where((dealer) => dealer.outletName.toLowerCase().contains(query) || (dealer.outletPersonMobile ?? '').contains(query)).toList();
-                  if (outlets.isEmpty) return const Text('No nearby dealers found');
-                  return ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 240),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      primary: false,
-                      itemCount: outlets.length,
-                      itemBuilder: (context, index) {
-                        final outlet = outlets[index];
-                        return CheckboxListTile(
-                          title: Text(outlet.outletName),
-                          value: _selectedDealers.containsKey(outlet.outletId),
-                          controlAffinity: ListTileControlAffinity.leading,
-                          onChanged: (selected) => setState(() {
-                            if (selected == true) {
-                              _selectedDealers[outlet.outletId] = outlet.outletName;
-                            } else {
-                              _selectedDealers.remove(outlet.outletId);
-                            }
-                          }),
-                        );
-                      },
+                visible: _showOutlets,
+                field: CustomTextFormField(
+                  controller: _distributorController,
+                  labelText: 'Dealer Name',
+                  hintText: 'Search nearby dealers',
+                  prefixIcon: Icons.person_outline_rounded,
+                  suffixIcon: _distributorController.text.isEmpty
+                      ? Icons.search_rounded
+                      : Icons.close_rounded,
+                  onSuffixIconTap: () {
+                    if (_distributorController.text.isNotEmpty)
+                      _distributorController.clear();
+                    _searchOutlet('');
+                  },
+                  onChanged: _searchOutlet,
+                  onTap: () => setState(() => _showOutlets = true),
+                ),
+                options: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: BlocBuilder<DealerListBloc, DealerListState>(
+                        bloc: _dealerBloc,
+                        builder: (context, dealerState) {
+                          if (dealerState.status == DealerListStatus.loading)
+                            return const LinearProgressIndicator();
+                          if (dealerState.status == DealerListStatus.failure) {
+                            return Column(
+                              children: [
+                                Text(
+                                  dealerState.errorMessage ??
+                                      'Unable to load dealers',
+                                ),
+                                TextButton(
+                                  onPressed: _loadNearbyDealers,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            );
+                          }
+                          final position = _dealerPosition;
+                          if (position == null)
+                            return const Text('Location is unavailable');
+                          final nearby = dealerState.dealerList.where((dealer) {
+                            final lat = double.tryParse(
+                              dealer.latitude?.trim() ?? '',
+                            );
+                            final lon = double.tryParse(
+                              dealer.longitude?.trim() ?? '',
+                            );
+                            return lat != null &&
+                                lon != null &&
+                                lat.isFinite &&
+                                lon.isFinite &&
+                                lat.abs() <= 90 &&
+                                lon.abs() <= 180 &&
+                                !(lat == 0 && lon == 0);
+                          }).toList();
+                          double distance(dynamic dealer) =>
+                              Geolocator.distanceBetween(
+                                position.latitude,
+                                position.longitude,
+                                double.parse(dealer.latitude!.trim()),
+                                double.parse(dealer.longitude!.trim()),
+                              );
+                          nearby.sort(
+                            (a, b) => distance(a).compareTo(distance(b)),
+                          );
+                          final query = _distributorController.text
+                              .trim()
+                              .toLowerCase();
+                          final outlets = nearby
+                              .take(5)
+                              .where(
+                                (dealer) =>
+                                    dealer.outletName.toLowerCase().contains(
+                                      query,
+                                    ) ||
+                                    (dealer.outletPersonMobile ?? '').contains(
+                                      query,
+                                    ),
+                              )
+                              .toList();
+                          if (outlets.isEmpty)
+                            return const Text('No nearby dealers found');
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 240),
+                            child: ListView.builder(
+                              shrinkWrap: true,
+                              primary: false,
+                              itemCount: outlets.length,
+                              itemBuilder: (context, index) {
+                                final outlet = outlets[index];
+                                return CheckboxListTile(
+                                  title: Text(outlet.outletName),
+                                  value: _selectedDealers.containsKey(
+                                    outlet.outletId,
+                                  ),
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  onChanged: (selected) => setState(() {
+                                    if (selected == true) {
+                                      _selectedDealers[outlet.outletId] =
+                                          outlet.outletName;
+                                    } else {
+                                      _selectedDealers.remove(outlet.outletId);
+                                    }
+                                  }),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  );
-                },
-                  )),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _closeDealerDropdown,
-                      child: const Text('Done'),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _closeDealerDropdown,
+                        child: const Text('Done'),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             ),
         ],
       ),
     );
   }
+
   Widget _buildFarmerSection(FarmerScheduleState state) {
     return _card(
       child: Column(
@@ -1312,6 +1381,9 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'Plot Name *',
+                errorText: _showProductErrors && selectedId == null
+                    ? 'Please select a plot.'
+                    : null,
                 prefixIcon: Icon(
                   Icons.grass_rounded,
                   color: context.primaryColor,
@@ -1471,10 +1543,15 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
             onTap: () => _selectDate(state),
 
             child: InputDecorator(
-              decoration: _inputDecoration(
-                'Prescription Date *',
-                Icons.calendar_today_rounded,
-              ),
+              decoration:
+                  _inputDecoration(
+                    'Prescription Date *',
+                    Icons.calendar_today_rounded,
+                  ).copyWith(
+                    errorText: _showProductErrors && state.selectedDate == null
+                        ? 'Please select a prescription date.'
+                        : null,
+                  ),
 
               child: Text(
                 state.selectedDate == null
@@ -1511,10 +1588,18 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: _inputDecoration(
-                    'Water',
-                    Icons.water_drop_outlined,
-                  ).copyWith(suffixText: 'Ltr'),
+                  decoration:
+                      _inputDecoration(
+                        'Water',
+                        Icons.water_drop_outlined,
+                      ).copyWith(
+                        suffixText: 'Ltr',
+                        errorText:
+                            _showProductErrors &&
+                                !_positiveNumber(waterController.text)
+                            ? 'Enter a valid water quantity.'
+                            : null,
+                      ),
                 ),
               ),
               SizedBox(width: 8.w),
@@ -1522,6 +1607,9 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
                 flex: 4,
                 child: _dropdown(
                   label: 'Type *',
+                  errorText: _showProductErrors && selectedType == 'Select Type'
+                      ? 'Select product type.'
+                      : null,
                   value: selectedType,
                   values: typeList,
                   onChanged: (value) {
@@ -1552,6 +1640,11 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
                   'Product Name',
                   Icons.inventory_2_outlined,
                 ).copyWith(
+                  errorText:
+                      _showProductErrors &&
+                          productController.text.trim().isEmpty
+                      ? 'Enter product name.'
+                      : null,
                   suffixIcon: productLoading
                       ? Padding(
                           padding: const EdgeInsets.all(13),
@@ -1578,14 +1671,22 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
 
                 child: TextField(
                   controller: quantityController,
+                  onChanged: (_) => setState(() {}),
 
                   keyboardType: TextInputType.numberWithOptions(decimal: true),
 
-                  decoration: _inputDecoration(
-                    'Quantity',
-                    //  Icons.numbers_rounded,
-                    Icons.scale_outlined,
-                  ),
+                  decoration:
+                      _inputDecoration(
+                        'Quantity',
+                        //  Icons.numbers_rounded,
+                        Icons.scale_outlined,
+                      ).copyWith(
+                        errorText:
+                            _showProductErrors &&
+                                !_positiveNumber(quantityController.text)
+                            ? 'Enter a valid quantity.'
+                            : null,
+                      ),
                 ),
               ),
 
@@ -1596,6 +1697,11 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
 
                 child: _dropdown(
                   label: 'Unit *',
+                  errorText:
+                      _showProductErrors &&
+                          selectedQuantityUnit == 'Select Unit'
+                      ? 'Select quantity unit.'
+                      : null,
                   value: selectedQuantityUnit,
 
                   values: quantityUnits,
@@ -1693,9 +1799,7 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
                   if (waterValue == null ||
                       !waterValue.isFinite ||
                       waterValue <= 0) {
-                    _showMessage(
-                      'Enter a valid water quantity greater than zero.',
-                    );
+                    setState(() => _showProductErrors = true);
                     return;
                   }
                   _pendingSectionDetails = _currentDetails
@@ -2164,38 +2268,26 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
   // ADD PRODUCT SCHEDULE
   // ============================================================
 
+  bool _positiveNumber(String text) {
+    final value = double.tryParse(text.trim());
+    return value != null && value.isFinite && value > 0;
+  }
+
   void _addScheduleLine() {
     final state = context.read<FarmerScheduleBloc>().state;
     if (_submittingSchedule || _scheduleSubmitted) return;
-    if (state.selectedFarmer == null || state.selectedPlot == null) {
-      // _showMessage('Select a farmer and registered plot first.');
-      _showMessage('Select a plot first.');
+    setState(() => _showProductErrors = true);
+    if (state.selectedFarmer == null ||
+        state.selectedPlot == null ||
+        state.selectedDate == null ||
+        productController.text.trim().isEmpty ||
+        selectedType == 'Select Type' ||
+        !_positiveNumber(quantityController.text) ||
+        selectedQuantityUnit == 'Select Unit' ||
+        !_positiveNumber(waterController.text)) {
       return;
     }
-    if (state.selectedDate == null) {
-      _showMessage('Please select a prescription date.');
-      return;
-    }
-    if (productController.text.trim().isEmpty) {
-      _showMessage('Enter product name.');
-      return;
-    }
-    if (selectedType == 'Select Type') {
-      _showMessage('Select product type.');
-      return;
-    }
-    if ((double.tryParse(quantityController.text.trim()) ?? 0) <= 0) {
-      _showMessage('Enter a valid quantity greater than zero.');
-      return;
-    }
-    if (selectedQuantityUnit == 'Select Unit') {
-      _showMessage('Select quantity unit.');
-      return;
-    }
-    if ((double.tryParse(waterController.text.trim()) ?? 0) <= 0) {
-      _showMessage('Enter a valid water quantity greater than zero.');
-      return;
-    }
+    setState(() => _showProductErrors = false);
     if (_pendingDetail != null) {
       _showMessage('Wait for the previous product to be added.');
       return;
@@ -3021,6 +3113,7 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
 
   Widget _dropdown({
     required String label,
+    String? errorText,
     required String value,
     required List<String> values,
     required ValueChanged<String?>? onChanged,
@@ -3032,6 +3125,7 @@ class _FarmerSchedulePageState extends State<FarmerSchedulePage> {
 
       decoration: InputDecoration(
         labelText: label,
+        errorText: errorText,
         isDense: true,
 
         filled: true,
