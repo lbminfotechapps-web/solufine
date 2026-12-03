@@ -153,6 +153,7 @@ bool get _voiceActive =>
         (vehicle.openingClosingKm == '0' ||
             _validateKm(openingKmController.text, 'Opening KM') == null);
   }
+
   Future<void> _loadVehicleTypes() async {
     final userData = await SecureStorage.instance.getUserData();
 
@@ -186,199 +187,195 @@ Future<void> _captureImage() async {
       return;
     }
 
-    // ============================================================
-    // 2. CAPTURE CURRENT DATE AND TIME
-    // ============================================================
+      if (originalImage == null) {
+        return;
+      }
 
-    final DateTime capturedAt = DateTime.now();
+      // ============================================================
+      // 2. CAPTURE CURRENT DATE AND TIME
+      // ============================================================
 
-    final String photoDateTime =
-        DateFormat('dd/MM/yyyy hh:mm:ss a')
-            .format(capturedAt);
+      final DateTime capturedAt = DateTime.now();
 
-    debugPrint('PHOTO DATE TIME: $photoDateTime');
+      final String photoDateTime = DateFormat(
+        'dd/MM/yyyy hh:mm:ss a',
+      ).format(capturedAt);
 
-    if (!await originalImage.exists()) {
-      debugPrint('ORIGINAL IMAGE NOT FOUND');
-      return;
-    }
+      debugPrint('PHOTO DATE TIME: $photoDateTime');
 
-    final int originalSize = await originalImage.length();
+      if (!await originalImage.exists()) {
+        debugPrint('ORIGINAL IMAGE NOT FOUND');
+        return;
+      }
 
-    debugPrint('ORIGINAL IMAGE PATH: ${originalImage.path}');
+      final int originalSize = await originalImage.length();
 
-    debugPrint(
-      'ORIGINAL IMAGE SIZE: '
-      '${(originalSize / 1024).toStringAsFixed(2)} KB',
-    );
+      debugPrint('ORIGINAL IMAGE PATH: ${originalImage.path}');
 
-    // ============================================================
-    // 3. HIGH QUALITY IMAGE COMPRESSION
-    // ============================================================
-
-    final File? compressedImage =
-        await ImageCompression.compressImage(
-      originalImage,
-      maxWidth: 1200,
-      maxHeight: 1200,
-      quality: 85,
-    );
-
-    File finalImage = originalImage;
-
-    if (compressedImage != null &&
-        await compressedImage.exists()) {
-      finalImage = compressedImage;
-    }
-
-    // ============================================================
-    // 4. REMOVE BLACK LEFT AND RIGHT BARS
-    // ============================================================
-
-    final File croppedImage = await ImageSideCrop.crop(
-      source: finalImage,
-      sidePercent: 0.12,
-    );
-
-    finalImage = croppedImage;
-
-    debugPrint('FINAL CROPPED IMAGE: ${finalImage.path}');
-
-    // ============================================================
-    // 5. KEEP IMAGE WITHOUT GPS FOR MOBILE PREVIEW
-    // ============================================================
-
-    final File previewImage = finalImage;
-
-    // ============================================================
-    // 6. GET CURRENT GPS LOCATION
-    // ============================================================
-
-    final Position? position =
-        await LocationUtil.instance.getCurrentLocation();
-
-    if (position == null) {
-      throw Exception(
-        'Current GPS location unavailable. Enable GPS and retry.',
+      debugPrint(
+        'ORIGINAL IMAGE SIZE: '
+        '${(originalSize / 1024).toStringAsFixed(2)} KB',
       );
-    }
 
-    final String photoLatitude =
-        position.latitude.toStringAsFixed(6);
+      // ============================================================
+      // 3. HIGH QUALITY IMAGE COMPRESSION
+      // ============================================================
 
-    final String photoLongitude =
-        position.longitude.toStringAsFixed(6);
-
-    debugPrint('========== PUNCH IN PHOTO GPS ==========');
-    debugPrint('LATITUDE: $photoLatitude');
-    debugPrint('LONGITUDE: $photoLongitude');
-    debugPrint('ACCURACY: ${position.accuracy}');
-
-    // ============================================================
-    // 7. GET CURRENT GEO ADDRESS
-    // ============================================================
-
-    String photoAddress = '';
-
-    try {
-      photoAddress =
-          await LocationUtil.instance.getAddress(
-        position.latitude,
-        position.longitude,
+      final File? compressedImage = await ImageCompression.compressImage(
+        originalImage,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        quality: 85,
       );
-    } catch (e) {
-      debugPrint('GEO ADDRESS ERROR: $e');
-    }
 
-    if (photoAddress.trim().isEmpty) {
-      photoAddress = 'Not available';
-    }
+      File finalImage = originalImage;
 
-    debugPrint('GEO ADDRESS: $photoAddress');
+      if (compressedImage != null && await compressedImage.exists()) {
+        finalImage = compressedImage;
+      }
 
-    // ============================================================
-    // 8. CREATE GPS STAMPED IMAGE FOR API ONLY
-    // ============================================================
+      // ============================================================
+      // 4. REMOVE BLACK LEFT AND RIGHT BARS
+      // ============================================================
 
-    final File gpsStampedImage =
-        await GeoImageStampNew.addLocation(
-      imageFile: previewImage,
-      latitude: photoLatitude,
-      longitude: photoLongitude,
-      address: photoAddress,
-      dateTime: photoDateTime,
-    );
+      final File croppedImage = await ImageSideCrop.crop(
+        source: finalImage,
+        sidePercent: 0.12,
+      );
 
-    if (!await gpsStampedImage.exists()) {
-      throw Exception('GPS stamped image not created');
-    }
+      finalImage = croppedImage;
 
-    // ============================================================
-    // 9. DEBUG BOTH IMAGES
-    // ============================================================
+      debugPrint('FINAL CROPPED IMAGE: ${finalImage.path}');
 
-    final int previewSize = await previewImage.length();
+      // ============================================================
+      // 5. KEEP IMAGE WITHOUT GPS FOR MOBILE PREVIEW
+      // ============================================================
 
-    final int uploadSize = await gpsStampedImage.length();
+      final File previewImage = finalImage;
 
-    debugPrint('========== FINAL PUNCH IN PHOTO ==========');
+      // ============================================================
+      // 6. GET CURRENT GPS LOCATION
+      // ============================================================
 
-    debugPrint('PREVIEW IMAGE: ${previewImage.path}');
+      final Position? position = await LocationUtil.instance
+          .getCurrentLocation();
 
-    debugPrint(
-      'PREVIEW SIZE: '
-      '${(previewSize / 1024).toStringAsFixed(2)} KB',
-    );
+      if (position == null) {
+        throw Exception(
+          'Current GPS location unavailable. Enable GPS and retry.',
+        );
+      }
 
-    debugPrint('UPLOAD IMAGE: ${gpsStampedImage.path}');
+      final String photoLatitude = position.latitude.toStringAsFixed(6);
 
-    debugPrint(
-      'UPLOAD SIZE: '
-      '${(uploadSize / 1024).toStringAsFixed(2)} KB',
-    );
+      final String photoLongitude = position.longitude.toStringAsFixed(6);
 
-    debugPrint('DATE TIME: $photoDateTime');
-    debugPrint('LATITUDE: $photoLatitude');
-    debugPrint('LONGITUDE: $photoLongitude');
-    debugPrint('ADDRESS: $photoAddress');
+      debugPrint('========== PUNCH IN PHOTO GPS ==========');
+      debugPrint('LATITUDE: $photoLatitude');
+      debugPrint('LONGITUDE: $photoLongitude');
+      debugPrint('ACCURACY: ${position.accuracy}');
 
-    debugPrint('===========================================');
+      // ============================================================
+      // 7. GET CURRENT GEO ADDRESS
+      // ============================================================
 
-    // ============================================================
-    // 10. SAVE BOTH IMAGES
-    // ============================================================
+      String photoAddress = '';
 
-    if (!mounted) {
-      return;
-    }
+      try {
+        photoAddress = await LocationUtil.instance.getAddress(
+          position.latitude,
+          position.longitude,
+        );
+      } catch (e) {
+        debugPrint('GEO ADDRESS ERROR: $e');
+      }
 
-    setState(() {
-      // Mobile preview without GPS details
-      _previewImage = previewImage;
+      if (photoAddress.trim().isEmpty) {
+        photoAddress = 'Not available';
+      }
 
-      // API upload with GPS details and date time
-      _uploadedImage = gpsStampedImage;
-    });
+      debugPrint('GEO ADDRESS: $photoAddress');
 
-  } catch (e, stackTrace) {
-    debugPrint('CAPTURE IMAGE ERROR: $e');
-    debugPrint('$stackTrace');
+      // ============================================================
+      // 8. CREATE GPS STAMPED IMAGE FOR API ONLY
+      // ============================================================
 
-    if (!mounted) {
-      return;
-    }
+      final File gpsStampedImage = await GeoImageStampNew.addLocation(
+        imageFile: previewImage,
+        latitude: photoLatitude,
+        longitude: photoLongitude,
+        address: photoAddress,
+        dateTime: photoDateTime,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Failed to capture image: $e',
-          style: AppTextStyles.body,
+      if (!await gpsStampedImage.exists()) {
+        throw Exception('GPS stamped image not created');
+      }
+
+      // ============================================================
+      // 9. DEBUG BOTH IMAGES
+      // ============================================================
+
+      final int previewSize = await previewImage.length();
+
+      final int uploadSize = await gpsStampedImage.length();
+
+      debugPrint('========== FINAL PUNCH IN PHOTO ==========');
+
+      debugPrint('PREVIEW IMAGE: ${previewImage.path}');
+
+      debugPrint(
+        'PREVIEW SIZE: '
+        '${(previewSize / 1024).toStringAsFixed(2)} KB',
+      );
+
+      debugPrint('UPLOAD IMAGE: ${gpsStampedImage.path}');
+
+      debugPrint(
+        'UPLOAD SIZE: '
+        '${(uploadSize / 1024).toStringAsFixed(2)} KB',
+      );
+
+      debugPrint('DATE TIME: $photoDateTime');
+      debugPrint('LATITUDE: $photoLatitude');
+      debugPrint('LONGITUDE: $photoLongitude');
+      debugPrint('ADDRESS: $photoAddress');
+
+      debugPrint('===========================================');
+
+      // ============================================================
+      // 10. SAVE BOTH IMAGES
+      // ============================================================
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        // Mobile preview without GPS details
+        _previewImage = previewImage;
+
+        // API upload with GPS details and date time
+        _uploadedImage = gpsStampedImage;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('CAPTURE IMAGE ERROR: $e');
+      debugPrint('$stackTrace');
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to capture image: $e',
+            style: AppTextStyles.body,
+          ),
         ),
-      ),
-    );
+      );
+    }
   }
-}
-
 
   // ===========================================================================
   // SUBMIT PUNCH
@@ -1641,9 +1638,8 @@ Widget _buildRemarkCard() {
               });
 
               AppDialog.show(
-          
                 context: context,
-      allowBack: false,
+                allowBack: false,
                 type: DialogType.success,
 
                 title: 'Punch In Successful',
@@ -2463,28 +2459,24 @@ Widget _buildRemarkCard() {
       children: [
         Stack(
           children: [
-           
-          
-                // ClipRRect(
-                //   borderRadius: BorderRadius.circular(13.r),
-                //   child: Image.file(
-                //     _uploadedImage!,
-                //     key: ValueKey(_uploadedImage!.path),
-                //     width: double.infinity,
+            // ClipRRect(
+            //   borderRadius: BorderRadius.circular(13.r),
+            //   child: Image.file(
+            //     _uploadedImage!,
+            //     key: ValueKey(_uploadedImage!.path),
+            //     width: double.infinity,
 
-                //     // CHANGED: Remove fixed height
-                //      height: 260.h,
+            //     // CHANGED: Remove fixed height
+            //      height: 260.h,
 
-                //     // CHANGED: Display image at natural aspect ratio
-                //     fit: BoxFit.fitWidth,
+            //     // CHANGED: Display image at natural aspect ratio
+            //     fit: BoxFit.fitWidth,
 
-                //     alignment: Alignment.center,
-                //     gaplessPlayback: false,
-                //   ),
-                // ),
-
-
-              ClipRRect(
+            //     alignment: Alignment.center,
+            //     gaplessPlayback: false,
+            //   ),
+            // ),
+            ClipRRect(
               borderRadius: BorderRadius.circular(13.r),
               child: Image.file(
                 _previewImage!,

@@ -16,11 +16,7 @@ class QuizAnswerList extends StatelessWidget {
   final int? loginUserId;
   final String articleId;
 
-  const QuizAnswerList({
-    super.key,
-    this.loginUserId,
-    this.articleId = '',
-  });
+  const QuizAnswerList({super.key, this.loginUserId, this.articleId = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -38,19 +34,13 @@ class _QuizAnswerListView extends StatefulWidget {
   final int? loginUserId;
   final String articleId;
 
-  const _QuizAnswerListView({
-    this.loginUserId,
-    required this.articleId,
-  });
+  const _QuizAnswerListView({this.loginUserId, required this.articleId});
 
   @override
-  State<_QuizAnswerListView> createState() =>
-      _QuizAnswerListViewState();
+  State<_QuizAnswerListView> createState() => _QuizAnswerListViewState();
 }
 
-class _QuizAnswerListViewState
-    extends State<_QuizAnswerListView> {
-
+class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
   String? _sessionError;
   bool _isLoadingSession = true;
 
@@ -65,21 +55,17 @@ class _QuizAnswerListViewState
   // =================================================
 
   Future<void> _getSubmittedQuiz() async {
-
     setState(() {
       _sessionError = null;
       _isLoadingSession = true;
     });
 
     try {
-
       int? loginUserId = widget.loginUserId;
 
       // GET LOGIN USER ID FROM SECURE STORAGE
       if (loginUserId == null || loginUserId <= 0) {
-
-        final userData =
-            await SecureStorage.instance.getUserData();
+        final userData = await SecureStorage.instance.getUserData();
 
         loginUserId = int.tryParse(
           userData?['user_id']?.toString().trim() ?? '',
@@ -90,7 +76,6 @@ class _QuizAnswerListViewState
 
       // VALIDATE LOGIN USER ID
       if (loginUserId == null || loginUserId <= 0) {
-
         debugPrint('LOGIN USER ID NOT FOUND');
 
         setState(() {
@@ -118,9 +103,7 @@ class _QuizAnswerListViewState
       setState(() {
         _isLoadingSession = false;
       });
-
     } catch (e, stackTrace) {
-
       debugPrint('GET USER DATA ERROR: $e');
       debugPrintStack(stackTrace: stackTrace);
 
@@ -138,9 +121,7 @@ class _QuizAnswerListViewState
   // =================================================
 
   String _formatDate(String date) {
-
-    if (date.isEmpty ||
-        date.startsWith('0000-00-00')) {
+    if (date.isEmpty || date.startsWith('0000-00-00')) {
       return '-';
     }
 
@@ -158,7 +139,6 @@ class _QuizAnswerListViewState
   // =================================================
 
   String _formatScore(double score) {
-
     if (!score.isFinite) {
       return '-';
     }
@@ -176,7 +156,6 @@ class _QuizAnswerListViewState
 
   @override
   Widget build(BuildContext context) {
-
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -189,46 +168,29 @@ class _QuizAnswerListViewState
 
       body: BlocBuilder<QuizBloc, QuizState>(
         builder: (context, state) {
-
           // LOADING LOGIN SESSION
           if (_isLoadingSession) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+            return const Center(child: CircularProgressIndicator());
           }
 
           // LOGIN SESSION ERROR
           if (_sessionError != null) {
-            return _buildErrorView(
-              context,
-              _sessionError!,
-            );
+            return _buildErrorView(context, _sessionError!);
           }
 
           // INITIAL OR API LOADING
-          if (state.submittedQuizStatus ==
-                  QuizStatus.initial ||
-              state.submittedQuizStatus ==
-                  QuizStatus.loading) {
-
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+          if (state.submittedQuizStatus == QuizStatus.initial ||
+              state.submittedQuizStatus == QuizStatus.loading) {
+            return const Center(child: CircularProgressIndicator());
           }
 
           // API FAILURE
-          if (state.submittedQuizStatus ==
-              QuizStatus.failure) {
-
-            return _buildErrorView(
-              context,
-              state.submittedQuizErrorMessage,
-            );
+          if (state.submittedQuizStatus == QuizStatus.failure) {
+            return _buildErrorView(context, state.submittedQuizErrorMessage);
           }
 
           // API SUCCESS
-          final quizzes =
-              state.submittedQuizResponse?.result ?? [];
+          final quizzes = state.submittedQuizResponse?.result ?? [];
 
           // EMPTY LIST
           if (quizzes.isEmpty) {
@@ -239,12 +201,9 @@ class _QuizAnswerListViewState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
               // TOTAL SUBMITTED QUIZZES
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  14, 12, 14, 6,
-                ),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
                 child: Text(
                   'Submitted Quizzes (${quizzes.length})',
                   style: TextStyle(
@@ -258,23 +217,16 @@ class _QuizAnswerListViewState
               // QUIZ LIST
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    12, 5, 12, 12,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(12, 5, 12, 12),
 
                   itemCount: quizzes.length,
 
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: 10),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
 
                   itemBuilder: (context, index) {
-
                     final quiz = quizzes[index];
 
-                    return _buildQuizCard(
-                      context,
-                      quiz,
-                    );
+                    return _buildQuizCard(context, quiz);
                   },
                 ),
               ),
@@ -289,11 +241,7 @@ class _QuizAnswerListViewState
   // ERROR VIEW
   // =================================================
 
-  Widget _buildErrorView(
-    BuildContext context,
-    String message,
-  ) {
-
+  Widget _buildErrorView(BuildContext context, String message) {
     final colors = Theme.of(context).colorScheme;
 
     return Center(
@@ -303,12 +251,7 @@ class _QuizAnswerListViewState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-
-            Icon(
-              Icons.error_outline,
-              size: 45,
-              color: colors.error,
-            ),
+            Icon(Icons.error_outline, size: 45, color: colors.error),
 
             const SizedBox(height: 10),
 
@@ -319,10 +262,7 @@ class _QuizAnswerListViewState
 
               textAlign: TextAlign.center,
 
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.onSurface,
-              ),
+              style: TextStyle(fontSize: 13, color: colors.onSurface),
             ),
 
             const SizedBox(height: 10),
@@ -342,27 +282,19 @@ class _QuizAnswerListViewState
   // =================================================
 
   Widget _buildEmptyView(BuildContext context) {
-
     final colors = Theme.of(context).colorScheme;
 
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-
-          Icon(
-            Icons.quiz_outlined,
-            size: 55,
-            color: colors.outline,
-          ),
+          Icon(Icons.quiz_outlined, size: 55, color: colors.outline),
 
           const SizedBox(height: 10),
 
           const Text(
             'No submitted quizzes found',
-            style: TextStyle(
-              fontSize: 14,
-            ),
+            style: TextStyle(fontSize: 14),
           ),
 
           const SizedBox(height: 8),
@@ -380,11 +312,7 @@ class _QuizAnswerListViewState
   // QUIZ CARD
   // =================================================
 
-  Widget _buildQuizCard(
-    BuildContext context,
-    SubmittedQuizEntity quiz,
-  ) {
-
+  Widget _buildQuizCard(BuildContext context, SubmittedQuizEntity quiz) {
     final colors = Theme.of(context).colorScheme;
 
     final progress = quiz.score.isFinite
@@ -401,16 +329,12 @@ class _QuizAnswerListViewState
 
         borderRadius: BorderRadius.circular(12),
 
-        border: Border.all(
-          color: colors.outlineVariant,
-          width: 0.8,
-        ),
+        border: Border.all(color: colors.outlineVariant, width: 0.8),
       ),
 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
           // QUIZ SUMMARY
           Padding(
             padding: const EdgeInsets.all(12),
@@ -418,19 +342,15 @@ class _QuizAnswerListViewState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
                 // QUIZ NAME AND SCORE
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
 
                         children: [
-
                           // QUIZ NAME
                           Text(
                             quiz.quizName,
@@ -446,7 +366,6 @@ class _QuizAnswerListViewState
                           // QUIZ DATE
                           Row(
                             children: [
-
                               Icon(
                                 Icons.calendar_month_outlined,
                                 size: 14,
@@ -473,7 +392,6 @@ class _QuizAnswerListViewState
                     // SCORE
                     Column(
                       children: [
-
                         Text(
                           '${_formatScore(quiz.score)}%',
                           style: TextStyle(
@@ -500,7 +418,6 @@ class _QuizAnswerListViewState
                 // QUESTION STATISTICS
                 Row(
                   children: [
-
                     // TOTAL QUESTIONS
                     Expanded(
                       child: _buildStatCard(
@@ -547,80 +464,43 @@ class _QuizAnswerListViewState
                     value: progress,
                     minHeight: 6,
 
-                    backgroundColor:
-                        colors.outlineVariant.withOpacity(0.5),
+                    backgroundColor: colors.outlineVariant.withOpacity(0.5),
 
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(
-                      scoreColor,
-                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(scoreColor),
                   ),
                 ),
               ],
             ),
           ),
 
-          Divider(
-            height: 1,
-            color: colors.outlineVariant,
-          ),
+          Divider(height: 1, color: colors.outlineVariant),
 
-          // EXPANDABLE QUESTION ANSWER LIST
-          Theme(
-            data: Theme.of(context).copyWith(
-              dividerColor: Colors.transparent,
-            ),
-
-            child: ExpansionTile(
-              key: PageStorageKey(
-                'quiz_${quiz.conductQuizId}',
-              ),
-
-              tilePadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-              ),
-
-              childrenPadding: const EdgeInsets.fromLTRB(
-                10, 0, 10, 10,
-              ),
-
-              iconColor: colors.primary,
-
-              collapsedIconColor:
-                  colors.onSurfaceVariant,
-
-              title: Text(
-                'View Answers (${quiz.answers.length})',
-
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: colors.primary,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Answers (${quiz.answers.length})',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.primary,
+                  ),
                 ),
-              ),
-
-              children: quiz.answers.isEmpty
-                  ? [
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'No answers available',
-                        ),
-                      ),
-                    ]
-                  : List.generate(
-                      quiz.answers.length,
-                      (index) {
-
-                        final answer = quiz.answers[index];
-
-                        return _buildAnswerCard(
-                          context,
-                          answer,
-                          index,
-                        );
-                      },
-                    ),
+                SizedBox(height: 10),
+                if (quiz.answers.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('No answers available'),
+                  )
+                else
+                  ...List.generate(
+                    quiz.answers.length,
+                    (index) =>
+                        _buildAnswerCard(context, quiz.answers[index], index),
+                  ),
+              ],
             ),
           ),
         ],
@@ -638,12 +518,8 @@ class _QuizAnswerListViewState
     required Color color,
     required IconData icon,
   }) {
-
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 5,
-        vertical: 10,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
 
       decoration: BoxDecoration(
         color: color.withOpacity(0.07),
@@ -652,12 +528,7 @@ class _QuizAnswerListViewState
 
       child: Column(
         children: [
-
-          Icon(
-            icon,
-            size: 18,
-            color: color,
-          ),
+          Icon(icon, size: 18, color: color),
 
           const SizedBox(height: 4),
 
@@ -696,12 +567,9 @@ class _QuizAnswerListViewState
     SubmittedQuizAnswerEntity answer,
     int index,
   ) {
-
     final colors = Theme.of(context).colorScheme;
 
-    final answerColor = answer.isCorrect
-        ? Colors.green.shade700
-        : colors.error;
+    final answerColor = answer.isCorrect ? Colors.green.shade700 : colors.error;
 
     return Container(
       width: double.infinity,
@@ -715,15 +583,12 @@ class _QuizAnswerListViewState
 
         borderRadius: BorderRadius.circular(8),
 
-        border: Border.all(
-          color: answerColor.withOpacity(0.18),
-        ),
+        border: Border.all(color: answerColor.withOpacity(0.18)),
       ),
 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
           // QUESTION NUMBER
           Text(
             'Question ${index + 1}',
@@ -755,7 +620,6 @@ class _QuizAnswerListViewState
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
               // CORRECT OR WRONG ICON
               Icon(
                 answer.isCorrect
@@ -770,11 +634,9 @@ class _QuizAnswerListViewState
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
-
                     Text(
                       'Your Answer',
 
@@ -801,9 +663,7 @@ class _QuizAnswerListViewState
 
                     // ANSWER STATUS
                     Text(
-                      answer.isCorrect
-                          ? 'Correct Answer'
-                          : 'Wrong Answer',
+                      answer.isCorrect ? 'Correct Answer' : 'Wrong Answer',
 
                       style: TextStyle(
                         fontSize: 11,

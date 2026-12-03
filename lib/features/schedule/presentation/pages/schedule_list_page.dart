@@ -259,7 +259,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
       child: Scaffold(
         backgroundColor: _bg,
         appBar: CustomAppBar(
-          title: 'Schedule List',
+          title: 'Crop Prescription List',
           showBackButton: true,
           backgroundColor: context.primaryColor,
           titleStyle: AppTextStyles.appBarTitle.copyWith(
@@ -1080,6 +1080,14 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                     ],
                   ),
 
+                  if (schedule.outletName.trim().isNotEmpty)
+                    _OutletNames(
+                      key: ValueKey('outlets-${schedule.scheduleId}'),
+                      names: schedule.outletName,
+                      color: _muted,
+                      actionColor: _green,
+                    ),
+
                   Row(
                     children: [
                       Expanded(
@@ -1089,48 +1097,58 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _miniChip(Icons.inventory_2_outlined, '${schedule.details.length} Products'),
+                              _miniChip(
+                                Icons.inventory_2_outlined,
+                                '${schedule.details.length} Products',
+                              ),
                               SizedBox(width: 6.w),
-                              _miniChip(Icons.calendar_today_outlined, schedule.scheduleDate),
+                              _miniChip(
+                                Icons.calendar_today_outlined,
+                                schedule.scheduleDate,
+                              ),
                               if (completed) ...[
                                 SizedBox(width: 6.w),
-                    Semantics(
-                      label: 'Schedule completed',
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 10.w,
-                          vertical: 6.h,
-                        ),
-                        decoration: BoxDecoration(
-                          color: completionColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20.r),
-                          border: Border.all(
-                            color: completionColor.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.check_circle_rounded,
-                              size: 16.sp,
-                              color: completionColor,
-                            ),
-                            SizedBox(width: 6.w),
-                            Flexible(
-                              child: Text(
-                                'Completed Schedule',
-                                style: TextStyle(
-                                  fontSize: 10.5.sp,
-                                  fontWeight: FontWeight.w800,
-                                  color: completionColor,
+                                Semantics(
+                                  label: 'Schedule completed',
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 10.w,
+                                      vertical: 6.h,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: completionColor.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(20.r),
+                                      border: Border.all(
+                                        color: completionColor.withValues(
+                                          alpha: 0.25,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 16.sp,
+                                          color: completionColor,
+                                        ),
+                                        SizedBox(width: 6.w),
+                                        Flexible(
+                                          child: Text(
+                                            'Completed Schedule',
+                                            style: TextStyle(
+                                              fontSize: 10.5.sp,
+                                              fontWeight: FontWeight.w800,
+                                              color: completionColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                               ],
                             ],
                           ),
@@ -1178,7 +1196,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
 
               _detailRow('Employee', schedule.employeeName),
               _detailRow('Crop', schedule.cropName),
-              //  _detailRow('Schedule ID', schedule.scheduleId),
+              _detailRow('Water Qty', '${schedule.waterQty}ML'),
 
               SizedBox(height: 10.h),
 
@@ -1557,15 +1575,15 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                     context.appColors.tertiary,
                   ),
                 ),
-                SizedBox(width: 6.w),
-                Expanded(
-                  child: _inlineValue(
-                    'Water',
-                    _quantityText(product.waterQty, product.waterUnit),
-                    Icons.water_drop_outlined,
-                    context.appColors.secondary,
-                  ),
-                ),
+                // SizedBox(width: 6.w),
+                // Expanded(
+                //   child: _inlineValue(
+                //     'Water',
+                //     _quantityText(product.waterQty, product.waterUnit),
+                //     Icons.water_drop_outlined,
+                //     context.appColors.secondary,
+                //   ),
+                // ),
               ],
             ),
           ),
@@ -1719,6 +1737,39 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _OutletNames extends StatefulWidget {
+  const _OutletNames({super.key, required this.names, required this.color, required this.actionColor});
+  final String names;
+  final Color color;
+  final Color actionColor;
+  @override
+  State<_OutletNames> createState() => _OutletNamesState();
+}
+
+class _OutletNamesState extends State<_OutletNames> {
+  bool _expanded = false;
+  @override
+  Widget build(BuildContext context) {
+    final names = widget.names.split(',').map((name) => name.trim()).where((name) => name.isNotEmpty).toList();
+    if (names.isEmpty) return const SizedBox.shrink();
+    final visibleNames = _expanded ? names : names.take(2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Dealers: ${visibleNames.join(', ')}', style: TextStyle(fontSize: 10.sp, color: widget.color)),
+        if (names.length > 2)
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 4.h),
+              child: Text(_expanded ? 'Show less' : 'Show more', style: TextStyle(fontSize: 9.sp, color: widget.actionColor, fontWeight: FontWeight.w600)),
+            ),
+          ),
+      ],
     );
   }
 }
