@@ -14,10 +14,13 @@ import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
 import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:characters/characters.dart';
+
 import '../../domain/entities/dsi_entity.dart';
 import '../bloc/dsi_bloc.dart';
 import '../widgets/dsi_widgets.dart';
-
+import 'dart:async';
 class AddDsiPage extends StatefulWidget {
   const AddDsiPage({super.key});
 
@@ -32,6 +35,50 @@ class _AddDsiPageState extends State<AddDsiPage> {
   final _saveTimeCtrl = TextEditingController();
   final _saveMoneyCtrl = TextEditingController();
   final _descriptionCtrl = TextEditingController();
+
+// =====================================================
+// SPEECH TO TEXT VARIABLES
+// =====================================================
+
+final stt.SpeechToText _speech = stt.SpeechToText();
+
+bool _speechEnabled = false;
+bool _isListening = false;
+bool _speechBusy = false;
+bool _disposed = false;
+
+int _voiceSession = 0;
+
+String _selectedLanguage = 'en_IN';
+String _previousDescription = '';
+
+
+
+Timer? _silenceTimer;
+bool _hasSpoken = false;
+bool _isStoppingSpeech = false;
+String _lastRecognizedWords = '';
+static const Duration _silenceDuration =Duration(seconds: 2);
+static const double _speechThreshold = 3.0;
+
+
+static const int _descriptionLimit = 1000;
+
+// final Map<String, String> _languages = {
+//   'en_IN': 'English',
+//   'hi_IN': 'हिंदी',
+//   'mr_IN': 'मराठी',
+// };
+
+final Map<String, String> _languages = {
+  'en_IN': 'English',
+ 
+};
+
+bool get _voiceActive =>
+    _isListening || _speechBusy || _speech.isListening;
+
+ //=====================================================   
 
   String _userId = '';
   String? _effectiveness;
@@ -63,13 +110,48 @@ class _AddDsiPageState extends State<AddDsiPage> {
     }
   }
 
-  @override
-  void dispose() {
-    _saveTimeCtrl.dispose();
-    _saveMoneyCtrl.dispose();
-    _descriptionCtrl.dispose();
-    super.dispose();
-  }
+  // @override
+  // void dispose() {
+  //   _saveTimeCtrl.dispose();
+  //   _saveMoneyCtrl.dispose();
+  //   _descriptionCtrl.dispose();
+  //   super.dispose();
+  // }
+
+// INITIALIZE SPEECH RECOGNITION
+
+// @override
+// void dispose() {
+//   _disposed = true;
+//   _voiceSession++;
+//   // Stop microphone when page is closed.
+//   _speech.cancel();
+
+//   _saveTimeCtrl.dispose();
+//   _saveMoneyCtrl.dispose();
+//   _descriptionCtrl.dispose();
+
+//   super.dispose();
+// }
+
+
+@override
+void dispose() {
+  _disposed = true;
+  _voiceSession++;
+  // Cancel silence timer.
+  _silenceTimer?.cancel();
+  // Stop microphone.
+  _speech.cancel();
+
+
+  _saveTimeCtrl.dispose();
+  _saveMoneyCtrl.dispose();
+  _descriptionCtrl.dispose();
+
+  super.dispose();
+}
+
 
   void _showMessage(String text) {
     if (!mounted) return;
@@ -80,6 +162,624 @@ class _AddDsiPageState extends State<AddDsiPage> {
         SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
       );
   }
+
+
+
+// =====================================================
+// INITIALIZE SPEECH RECOGNITION
+// =====================================================
+
+Future<bool> _initializeSpeech() async {
+  if (_speechEnabled) return true;
+
+  try {
+    _speechEnabled = await _speech.initialize(
+      debugLogging: true,
+
+      options: [
+        stt.SpeechToText.androidNoBluetooth,
+      ],
+
+     
+        onStatus: (status) {
+  debugPrint('SPEECH STATUS: $status');
+
+  if (!mounted || _disposed) return;
+
+  if (status == 'listening') {
+    setState(() {
+      _isListening = true;
+    });
+  } else if (status == 'done' ||
+      status == 'notListening') {
+
+    _silenceTimer?.cancel();
+
+    setState(() {
+      _isListening = false;
+    });
+
+    debugPrint('LISTENING COMPLETED');
+  }
+},
+
+
+      onError: (error) {
+        debugPrint(
+          'SPEECH ERROR: ${error.errorMsg}',
+        );
+
+        if (!mounted || _disposed) return;
+
+        setState(() {
+          _isListening = false;
+        });
+
+        switch (error.errorMsg) {
+          case 'error_no_match':
+            _showMessage(
+              'No speech recognized. Please try again.',
+            );
+            break;
+
+          case 'error_speech_timeout':
+            _showMessage(
+              'No voice detected. Please try again.',
+            );
+            break;
+
+          case 'error_permission':
+          case 'error_insufficient_permissions':
+            _showMessage(
+              'Please allow microphone permission.',
+            );
+            break;
+
+          case 'error_network':
+          case 'error_network_timeout':
+            _showMessage(
+              'Please check your internet connection.',
+            );
+            break;
+
+          case 'error_language_not_supported':
+          case 'error_language_unavailable':
+            _showMessage(
+              'Selected language is not available.',
+            );
+            break;
+
+          default:
+            _showMessage(
+              'Voice recognition error: ${error.errorMsg}',
+            );
+        }
+      },
+    );
+
+    if (!mounted || _disposed) return false;
+
+    if (!_speechEnabled) {
+      _showMessage(
+        'Speech recognition is unavailable. '
+        'Please check microphone permission.',
+      );
+    }
+
+    return _speechEnabled;
+  } catch (e) {
+    debugPrint('SPEECH INITIALIZE ERROR: $e');
+
+    if (mounted && !_disposed) {
+      _showMessage(
+        'Unable to initialize voice recognition.',
+      );
+    }
+
+    return false;
+  }
+}
+
+// =====================================================
+// GET SUPPORTED LANGUAGE
+// =====================================================
+
+
+Future<String> _getSpeechLocale() async {
+  final requestedLocale =
+      _selectedLanguage.replaceAll('_', '-');
+
+  try {
+    final locales = await _speech.locales();
+
+    debugPrint('====== AVAILABLE LANGUAGES ======');
+
+    for (final locale in locales) {
+      debugPrint('${locale.name}: ${locale.localeId}');
+    }
+
+    debugPrint('=================================');
+
+    // Check if selected language is available.
+    for (final locale in locales) {
+      final availableLocale =
+          locale.localeId.replaceAll('_', '-');
+
+      if (availableLocale.toLowerCase() ==
+          requestedLocale.toLowerCase()) {
+        debugPrint('MATCHED LOCALE: ${locale.localeId}');
+
+        return locale.localeId;
+      }
+    }
+  } catch (e) {
+    debugPrint('LOCALE FETCH ERROR: $e');
+  }
+
+  // Attempt selected language directly.
+  debugPrint('FALLBACK LOCALE: $requestedLocale');
+
+  return requestedLocale;
+}
+
+// =====================================================
+// START LISTENING
+// =====================================================
+
+// Future<void> _startListening() async {
+//   if (_voiceActive || _disposed) return;
+
+//   if (_descriptionCtrl.text.characters.length >=
+//       _descriptionLimit) {
+//     _showMessage(
+//       'Maximum 1000 characters allowed.',
+//     );
+//     return;
+//   }
+
+//   // Close keyboard before voice typing.
+//   FocusScope.of(context).unfocus();
+
+//   setState(() {
+//     _speechBusy = true;
+//   });
+
+//   final session = ++_voiceSession;
+
+//   try {
+//     final available = await _initializeSpeech();
+
+//     if (!mounted || _disposed || !available) {
+//       return;
+//     }
+
+//     final localeId = await _getSpeechLocale();
+
+//    if (!mounted || _disposed) return;
+
+//    debugPrint('REQUESTED SPEECH LOCALE: $localeId');
+
+//     // Save existing description.
+//     _previousDescription =
+//         _descriptionCtrl.text.trim();
+
+//     debugPrint('SELECTED LANGUAGE: $localeId');
+
+//     setState(() {
+//       _isListening = true;
+//     });
+
+   
+//   await _speech.listen(
+//   //   listenOptions: stt.SpeechListenOptions(
+//   //   localeId: localeId,
+//   //   listenFor: const Duration(seconds: 60),
+//   //   pauseFor: const Duration(seconds: 5),
+//   //   partialResults: true,
+//   //   cancelOnError: true,
+//   //   onDevice: false,
+//   //   listenMode: stt.ListenMode.dictation,
+//   // ),
+     
+
+// listenOptions: stt.SpeechListenOptions(
+//   localeId: localeId,
+//   listenFor: const Duration(seconds: 60),
+//   pauseFor: const Duration(seconds: 2),
+//   partialResults: true,
+//   cancelOnError: true,
+//   onDevice: false,
+//   listenMode: stt.ListenMode.dictation,
+// ),  
+//       onResult: (result) {
+//         if (!mounted ||
+//             _disposed ||
+//             session != _voiceSession) {
+//           return;
+//         }
+
+//         final recognizedWords =
+//             result.recognizedWords.trim();
+
+//         if (recognizedWords.isEmpty) return;
+
+//         String updatedText =
+//             _previousDescription.isEmpty
+//                 ? recognizedWords
+//                 : '$_previousDescription $recognizedWords';
+
+//         // Maintain the 1000-character limit.
+//         if (updatedText.characters.length >
+//             _descriptionLimit) {
+//           updatedText = updatedText.characters
+//               .take(_descriptionLimit)
+//               .toString();
+//         }
+
+//         // Update description text automatically.
+//         _descriptionCtrl.value = TextEditingValue(
+//           text: updatedText,
+
+//           selection: TextSelection.collapsed(
+//             offset: updatedText.length,
+//           ),
+//         );
+
+//         debugPrint(
+//           'SPEECH RESULT RECEIVED',
+//         );
+
+//         if (updatedText.characters.length >=
+//             _descriptionLimit) {
+//           _stopListening();
+//         }
+//       },
+//     );
+
+//     if (!mounted || _disposed) return;
+
+//     setState(() {
+//       _isListening = _speech.isListening;
+//     });
+//   } catch (e) {
+//     debugPrint('START LISTENING ERROR: $e');
+
+//     if (!mounted || _disposed) return;
+
+//     setState(() {
+//       _isListening = false;
+//     });
+
+//     _showMessage(
+//       'Unable to start voice recognition.',
+//     );
+//   } finally {
+//     if (mounted && !_disposed) {
+//       setState(() {
+//         _speechBusy = false;
+//       });
+//     }
+//   }
+// }
+
+
+Future<void> _startListening() async {
+  if (_voiceActive || _disposed || _pickingImage) return;
+
+  if (_descriptionCtrl.text.characters.length >=
+      _descriptionLimit) {
+    _showMessage('Maximum 1000 characters allowed.');
+    return;
+  }
+
+  FocusScope.of(context).unfocus();
+
+  // Reset previous silence detection.
+  _silenceTimer?.cancel();
+
+  _hasSpoken = false;
+  _isStoppingSpeech = false;
+  _lastRecognizedWords = '';
+
+  setState(() {
+    _speechBusy = true;
+  });
+
+  final session = ++_voiceSession;
+
+  try {
+    final available = await _initializeSpeech();
+
+    if (!mounted || _disposed || !available) {
+      return;
+    }
+
+    final localeId = await _getSpeechLocale();
+
+    if (!mounted || _disposed) return;
+
+    _previousDescription =
+        _descriptionCtrl.text.trim();
+
+    debugPrint('SELECTED LANGUAGE: $localeId');
+
+    setState(() {
+      _isListening = true;
+    });
+
+    await _speech.listen(
+      listenOptions: stt.SpeechListenOptions(
+        localeId: localeId,
+        listenFor: const Duration(seconds: 60),
+        pauseFor: const Duration(seconds: 2),
+        partialResults: true,
+        cancelOnError: true,
+        onDevice: false,
+        listenMode: stt.ListenMode.dictation,
+      ),
+
+      // ==========================================
+      // DETECT MICROPHONE SOUND LEVEL
+      // ==========================================
+
+      onSoundLevelChange: (level) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession ||
+            _isStoppingSpeech) {
+          return;
+        }
+
+        debugPrint('SOUND LEVEL: $level');
+
+        // Detect speaking activity.
+        if (level > _speechThreshold) {
+          _hasSpoken = true;
+
+          // Restart timer while user is speaking.
+          _restartSilenceTimer(session);
+        }
+      },
+
+      // ==========================================
+      // SPEECH RECOGNITION RESULT
+      // ==========================================
+
+      onResult: (result) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession) {
+          return;
+        }
+
+        final recognizedWords =
+            result.recognizedWords.trim();
+
+        if (recognizedWords.isEmpty) return;
+
+        _hasSpoken = true;
+
+        // Restart timer only for changed speech results.
+        if (_lastRecognizedWords != recognizedWords) {
+          _lastRecognizedWords = recognizedWords;
+
+          _restartSilenceTimer(session);
+        }
+
+        String updatedText =
+            _previousDescription.isEmpty
+                ? recognizedWords
+                : '$_previousDescription $recognizedWords';
+
+        // Maintain maximum 1000 characters.
+        if (updatedText.characters.length >
+            _descriptionLimit) {
+          updatedText = updatedText.characters
+              .take(_descriptionLimit)
+              .toString();
+        }
+
+        // Update Description field.
+        _descriptionCtrl.value = TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(
+            offset: updatedText.length,
+          ),
+        );
+
+        debugPrint('SPEECH RESULT RECEIVED');
+
+        // Stop when maximum character limit is reached.
+        if (updatedText.characters.length >=
+            _descriptionLimit) {
+          _stopListening();
+          return;
+        }
+
+        // Stop if final result is received.
+        if (result.finalResult) {
+          _silenceTimer?.cancel();
+
+          debugPrint('FINAL RESULT RECEIVED');
+
+          if (_speech.isListening) {
+            _stopListening();
+          } else if (mounted && !_disposed) {
+            setState(() {
+              _isListening = false;
+            });
+          }
+        }
+      },
+    );
+
+    if (!mounted || _disposed) return;
+
+    setState(() {
+      _isListening = _speech.isListening;
+    });
+  } catch (e) {
+    _silenceTimer?.cancel();
+
+    debugPrint('START LISTENING ERROR: $e');
+
+    if (!mounted || _disposed) return;
+
+    setState(() {
+      _isListening = false;
+    });
+
+    _showMessage(
+      'Unable to start voice recognition.',
+    );
+  } finally {
+    if (mounted && !_disposed) {
+      setState(() {
+        _speechBusy = false;
+      });
+    }
+  }
+}
+
+
+
+// =====================================================
+// AUTOMATIC SILENCE DETECTION
+// =====================================================
+
+void _restartSilenceTimer(int session) {
+  _silenceTimer?.cancel();
+
+  if (!_hasSpoken || _isStoppingSpeech) return;
+
+  _silenceTimer = Timer(_silenceDuration, () async {
+    if (!mounted ||
+        _disposed ||
+        session != _voiceSession ||
+        _isStoppingSpeech) {
+      return;
+    }
+
+    if (_isListening || _speech.isListening) {
+      debugPrint('SILENCE DETECTED - AUTO STOP');
+
+      await _stopListening();
+    }
+  });
+}
+
+
+// =====================================================
+// STOP LISTENING
+// =====================================================
+
+Future<void> _stopListening() async {
+  if (_disposed ||
+      !mounted ||
+      _isStoppingSpeech) {
+    return;
+  }
+
+  _isStoppingSpeech = true;
+
+  // Cancel automatic silence timer.
+  _silenceTimer?.cancel();
+
+  debugPrint('STOPPING VOICE RECOGNITION');
+
+  setState(() {
+    _speechBusy = true;
+  });
+
+  try {
+    if (_speech.isListening) {
+      await _speech.stop();
+    }
+  } catch (e) {
+    debugPrint('STOP LISTENING ERROR: $e');
+
+    try {
+      await _speech.cancel();
+    } catch (e) {
+      debugPrint('CANCEL SPEECH ERROR: $e');
+    }
+  } finally {
+    _hasSpoken = false;
+    _isStoppingSpeech = false;
+
+    if (mounted && !_disposed) {
+      setState(() {
+        _isListening = false;
+        _speechBusy = false;
+      });
+    }
+
+    debugPrint('VOICE RECOGNITION STOPPED');
+  }
+}
+
+
+// =====================================================
+// TOGGLE MICROPHONE
+// =====================================================
+
+// Future<void> _toggleListening() async {
+//   if (_speechBusy || _disposed) return;
+
+//   if (_isListening || _speech.isListening) {
+//     await _stopListening();
+//   } else {
+//     await _startListening();
+//   }
+// }
+
+// =====================================================
+// CHANGE VOICE LANGUAGE
+// =====================================================
+
+// void _changeLanguage(String language) {
+//   if (_voiceActive) return;
+
+//   setState(() {
+//     _selectedLanguage = language;
+//   });
+
+//   debugPrint(
+//     'VOICE LANGUAGE CHANGED: $_selectedLanguage',
+//   );
+// }
+
+
+
+
+void _changeLanguage(String language) {
+  if (_voiceActive || _disposed) return;
+
+  if (_selectedLanguage == language) return;
+
+  _silenceTimer?.cancel();
+
+  setState(() {
+    _selectedLanguage = language;
+
+    _voiceSession++;
+
+    _descriptionCtrl.clear();
+
+    _previousDescription = '';
+    _lastRecognizedWords = '';
+    _hasSpoken = false;
+  });
+
+  debugPrint('VOICE LANGUAGE CHANGED: $_selectedLanguage');
+}
+
+
+// =====================================================
+
+
+
+
 
   // =====================================================
   // DATE PICKER
@@ -145,8 +845,11 @@ class _AddDsiPageState extends State<AddDsiPage> {
     );
   }
 
-  Future<void> _pickImage() async {
-    if (_pickingImage) return;
+  // Future<void> _pickImage() async {
+  //   if (_pickingImage) return;
+
+ Future<void> _pickImage() async {
+  if (_pickingImage || _voiceActive) return;
 
     final source = await _chooseImageSource();
 
@@ -198,37 +901,76 @@ class _AddDsiPageState extends State<AddDsiPage> {
   // SUBMIT
   // =====================================================
 
-  void _submit() {
-    final bloc = context.read<DsiBloc>();
+  // void _submit() {
+  //   final bloc = context.read<DsiBloc>();
 
-    if (bloc.state.submitting || _pickingImage) return;
+  //   if (bloc.state.submitting || _pickingImage) return;
 
-    FocusScope.of(context).unfocus();
+  //   FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) return;
+  //   if (!_formKey.currentState!.validate()) return;
 
-    if (_userId.isEmpty || _userId == '0') {
-      _showMessage('Please log in again.');
-      return;
-    }
+  //   if (_userId.isEmpty || _userId == '0') {
+  //     _showMessage('Please log in again.');
+  //     return;
+  //   }
 
-    if (_effectiveness == null) {
-      _showMessage('Please select effectiveness.');
-      return;
-    }
+  //   if (_effectiveness == null) {
+  //     _showMessage('Please select effectiveness.');
+  //     return;
+  //   }
 
-    final entity = AddDsiEntity(
-      userId: _userId,
-      date: DateFormat('dd/MM/yyyy').format(_date),
-      effectiveness: _effectiveness!,
-      description: _descriptionCtrl.text.trim(),
-      saveTime: _saveTimeCtrl.text.trim(),
-      saveMoney: _saveMoneyCtrl.text.trim(),
-      photoPath: _photoPath,
-    );
+  //   final entity = AddDsiEntity(
+  //     userId: _userId,
+  //     date: DateFormat('dd/MM/yyyy').format(_date),
+  //     effectiveness: _effectiveness!,
+  //     description: _descriptionCtrl.text.trim(),
+  //     saveTime: _saveTimeCtrl.text.trim(),
+  //     saveMoney: _saveMoneyCtrl.text.trim(),
+  //     photoPath: _photoPath,
+  //   );
 
-    bloc.add(SubmitDsiEvent(entity));
+  //   bloc.add(SubmitDsiEvent(entity));
+  // }
+
+  
+void _submit() {
+  final bloc = context.read<DsiBloc>();
+
+  if (bloc.state.submitting ||
+      _pickingImage ||
+      _voiceActive) {
+    return;
   }
+
+  FocusScope.of(context).unfocus();
+
+  if (!_formKey.currentState!.validate()) return;
+
+  if (_userId.isEmpty || _userId == '0') {
+    _showMessage('Please log in again.');
+    return;
+  }
+
+  if (_effectiveness == null) {
+    _showMessage('Please select effectiveness.');
+    return;
+  }
+
+  final entity = AddDsiEntity(
+    userId: _userId,
+    date: DateFormat('dd/MM/yyyy').format(_date),
+    effectiveness: _effectiveness!,
+    description: _descriptionCtrl.text.trim(),
+    saveTime: _saveTimeCtrl.text.trim(),
+    saveMoney: _saveMoneyCtrl.text.trim(),
+    photoPath: _photoPath,
+  );
+
+  bloc.add(SubmitDsiEvent(entity));
+}
+
+
 
   // =====================================================
   // INPUT
@@ -273,7 +1015,12 @@ class _AddDsiPageState extends State<AddDsiPage> {
 
   Widget _imagePickerCard() {
     return InkWell(
-      onTap: _pickingImage ? null : _pickImage,
+     // onTap: _pickingImage ? null : _pickImage,
+
+    onTap: _pickingImage || _voiceActive
+    ? null
+    : _pickImage,
+
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(11),
@@ -354,6 +1101,279 @@ class _AddDsiPageState extends State<AddDsiPage> {
     );
   }
 
+// =====================================================
+// DESCRIPTION WITH VOICE TO TEXT
+// =====================================================
+
+  Widget _descriptionInput() {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      // ==========================================
+      // DESCRIPTION HEADER WITH LANGUAGE DROPDOWN
+      // ==========================================
+
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Expanded(
+            child: DsiSectionHeader(
+              title: 'Description *',
+              subtitle: 'Explain the improvement or outcome',
+              icon: Icons.description_outlined,
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // LANGUAGE DROPDOWN
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 2,
+            ),
+            decoration: BoxDecoration(
+              color: context.primaryColor.withValues(
+                alpha: 0.06,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: context.primaryColor.withValues(
+                  alpha: 0.25,
+                ),
+              ),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedLanguage,
+
+                isDense: true,
+
+                dropdownColor: context.cardBackgroundColor,
+
+                borderRadius: BorderRadius.circular(12),
+
+                icon: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: context.primaryColor,
+                ),
+
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: context.primaryTextColor,
+                ),
+
+                items: _languages.entries.map((entry) {
+                  return DropdownMenuItem<String>(
+                    value: entry.key,
+                    child: Text(entry.value),
+                  );
+                }).toList(),
+
+                onChanged: _voiceActive
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          _changeLanguage(value);
+                        }
+                      },
+              ),
+            ),
+          ),
+        ],
+      ),
+
+      const SizedBox(height: 8),
+
+      // ==========================================
+      // DESCRIPTION TEXT FIELD
+      // ==========================================
+
+      TextFormField(
+        controller: _descriptionCtrl,
+
+        minLines: 4,
+        maxLines: 6,
+        maxLength: _descriptionLimit,
+
+        readOnly: _voiceActive,
+
+        keyboardType: TextInputType.multiline,
+
+        textCapitalization: TextCapitalization.sentences,
+
+        textAlignVertical: TextAlignVertical.top,
+
+        style: TextStyle(
+          fontSize: 13,
+          color: context.primaryTextColor,
+        ),
+
+        decoration: InputDecoration(
+          hintText:
+              'Describe the DSI activity, benefits and results...',
+
+          hintStyle: TextStyle(
+            fontSize: 12,
+            color: context.secondaryTextColor,
+          ),
+
+          alignLabelWithHint: true,
+
+          isDense: true,
+
+          // ======================================
+          // MICROPHONE BUTTON - AUTO STOP
+          // ======================================
+
+          suffixIcon: Padding(
+            padding: const EdgeInsets.all(7),
+
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(
+                    milliseconds: 250,
+                  ),
+
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+
+                    color: _isListening
+                        ? Colors.red.withValues(alpha: 0.12)
+                        : context.primaryColor.withValues(
+                            alpha: 0.10,
+                          ),
+
+                    boxShadow: _isListening
+                        ? [
+                            BoxShadow(
+                              color: Colors.red.withValues(
+                                alpha: 0.25,
+                              ),
+                              blurRadius: 10,
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : [],
+                  ),
+
+                  child: IconButton(
+                    tooltip: _isListening
+                        ? 'Listening...'
+                        : 'Start voice typing',
+
+                    // Only start voice recognition.
+                    // No manual stop functionality.
+                    onPressed: _voiceActive
+                        ? null
+                        : _startListening,
+
+                    icon: _speechBusy
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: context.primaryColor,
+                            ),
+                          )
+                        : Icon(
+                            Icons.mic_rounded,
+
+                            color: _isListening
+                                ? Colors.red
+                                : context.primaryColor,
+
+                            size: 23,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return 'Please enter DSI description';
+          }
+
+          return null;
+        },
+      ),
+
+      // ==========================================
+      // LISTENING STATUS - WITHOUT STOP BUTTON
+      // ==========================================
+
+      if (_isListening)
+        Container(
+          width: double.infinity,
+
+          margin: const EdgeInsets.only(bottom: 10),
+
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+
+          decoration: BoxDecoration(
+            color: Colors.red.withValues(alpha: 0.06),
+
+            borderRadius: BorderRadius.circular(10),
+
+            border: Border.all(
+              color: Colors.red.withValues(alpha: 0.20),
+            ),
+          ),
+
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  color: Colors.red,
+                  strokeWidth: 2,
+                ),
+              ),
+
+              const SizedBox(width: 9),
+
+              Expanded(
+                child: Text(
+                  _selectedLanguage == 'mr_IN'
+                      ? 'ऐकत आहे... कृपया बोला'
+                      : _selectedLanguage == 'hi_IN'
+                          ? 'सुन रहा है... कृपया बोलिए'
+                          : 'Listening... Please speak',
+
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+
+              // Manual Stop button removed.
+            ],
+          ),
+        ),
+
+      const SizedBox(height: 5),
+    ],
+  );
+}
+
+
+// =====================================================
+
+
   // =====================================================
   // MAIN BUILD
   // =====================================================
@@ -411,12 +1431,7 @@ class _AddDsiPageState extends State<AddDsiPage> {
                 children: [
                   // HEADER
 
-                  // const DsiSectionHeader(
-                  //   title: 'DSI Details',
-                  //   subtitle: 'Date and effectiveness',
-                  //   icon: Icons.event_note_outlined,
-                  // ),
-
+                  
                   // DATE
                   InkWell(
                     onTap: _selectDate,
@@ -534,37 +1549,39 @@ class _AddDsiPageState extends State<AddDsiPage> {
                     ],
                   ),
 
-                  const DsiSectionHeader(
-                    title: 'Description *',
-                    subtitle: 'Explain the improvement or outcome',
-                    icon: Icons.description_outlined,
-                  ),
-
-                  TextFormField(
-                    controller: _descriptionCtrl,
-                    minLines: 4,
-                    maxLines: 6,
-                    maxLength: 1000,
-                    decoration: const InputDecoration(
-                      hintText:
-                          'Describe the DSI activity, benefits and results...',
-                      alignLabelWithHint: true,
-                      isDense: true,
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter DSI description';
-                      }
-                      return null;
-                    },
-                  ),
-
                   // const DsiSectionHeader(
-                  //   title: 'Attachment',
-                  //   subtitle: 'Add a photo as supporting evidence',
-                  //   icon: Icons.add_photo_alternate_outlined,
+                  //   title: 'Description *',
+                  //   subtitle: 'Explain the improvement or outcome',
+                  //   icon: Icons.description_outlined,
                   // ),
+
+                  // TextFormField(
+                  //   controller: _descriptionCtrl,
+                  //   minLines: 4,
+                  //   maxLines: 6,
+                  //   maxLength: 1000,
+                  //   decoration: const InputDecoration(
+                  //     hintText:
+                  //         'Describe the DSI activity, benefits and results...',
+                  //     alignLabelWithHint: true,
+                  //     isDense: true,
+                  //   ),
+                  //   validator: (value) {
+                  //     if (value == null || value.trim().isEmpty) {
+                  //       return 'Please enter DSI description';
+                  //     }
+                  //     return null;
+                  //   },
+                  // ),
+
+
+                  // NEW DESCRIPTION WITH VOICE TYPING
+                  _descriptionInput(),
+
+                  // EXISTING IMAGE PICKER
                   _imagePickerCard(),
+                
+                
                 ],
               ),
             ),
@@ -586,7 +1603,11 @@ class _AddDsiPageState extends State<AddDsiPage> {
                     backgroundColor: context.primaryColor,
                     foregroundColor: context.onPrimaryColor,
                   ),
-                  onPressed: state.submitting || _pickingImage ? null : _submit,
+                 // onPressed: state.submitting || _pickingImage ? null : _submit,
+
+                  onPressed: state.submitting ||_pickingImage || _voiceActive ? null : _submit,
+
+
                   icon: state.submitting
                       ? SizedBox(
                           width: 18,
