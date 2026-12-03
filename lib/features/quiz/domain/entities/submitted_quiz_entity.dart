@@ -13,11 +13,7 @@ class SubmittedQuizResponseEntity extends Equatable {
   });
 
   @override
-  List<Object?> get props => [
-        status,
-        message,
-        result,
-      ];
+  List<Object?> get props => [status, message, result];
 }
 
 // INDIVIDUAL SUBMITTED QUIZ
@@ -64,24 +60,24 @@ class SubmittedQuizEntity extends Equatable {
 
   @override
   List<Object?> get props => [
-        conductQuizId,
-        articleId,
-        id,
-        quizName,
-        startDate,
-        endDate,
-        createdBy,
-        createdDate,
-        updatedBy,
-        updatedDate,
-        systemDate,
-        isDeleted,
-        answers,
-        totalQuestions,
-        correctAnswers,
-        wrongAnswers,
-        score,
-      ];
+    conductQuizId,
+    articleId,
+    id,
+    quizName,
+    startDate,
+    endDate,
+    createdBy,
+    createdDate,
+    updatedBy,
+    updatedDate,
+    systemDate,
+    isDeleted,
+    answers,
+    totalQuestions,
+    correctAnswers,
+    wrongAnswers,
+    score,
+  ];
 }
 
 // INDIVIDUAL QUESTION AND SELECTED ANSWER
@@ -91,6 +87,8 @@ class SubmittedQuizAnswerEntity extends Equatable {
   final String questionName;
   final String answerId;
   final String answer;
+  final String correctAnswId;
+  final String correctAnswer;
   final bool isCorrect;
 
   const SubmittedQuizAnswerEntity({
@@ -99,16 +97,20 @@ class SubmittedQuizAnswerEntity extends Equatable {
     required this.questionName,
     required this.answerId,
     required this.answer,
+    required this.correctAnswId,
+    required this.correctAnswer,
     required this.isCorrect,
   });
 
   @override
   List<Object?> get props => [
-        conductQuizDetailId,
-        questionId,
-        questionName,
-        answerId,
-        answer,
-        isCorrect,
-      ];
+    conductQuizDetailId,
+    questionId,
+    questionName,
+    answerId,
+    answer,
+    isCorrect,
+    correctAnswId,
+    correctAnswer,
+  ];
 }

@@ -93,6 +93,9 @@ dependencies:
 
   flutter_html: ^3.0.0
   chewie: ^1.17.4
+  flutter_tts: ^4.2.5
+  google_mlkit_text_recognition: ^1.0.3
+  mime: ^2.1.0
 
 
 dev_dependencies:

@@ -1,279 +1,130 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:dio/dio.dart';
+import 'package:dio/dio.dart' as Dio;
+import 'package:flutter/material.dart';
+import 'package:solufine/core/api_constant/api_client.dart';
+import 'package:solufine/core/api_constant/dio_client.dart';
+import 'package:solufine/features/plant_doctor/data/models/crop_disease_model.dart';
+import 'package:solufine/features/plant_doctor/data/models/plant_ai_config_model.dart';
 
 import '../../domain/entities/plant_analysis_type.dart';
-import '../models/plant_analysis_model.dart';
 
 abstract class PlantAiRemoteDataSource {
-  Future<PlantAnalysisModel> analyzePlant({
+  Future<CropDiseaseResponseModel> analyzePlant({
     required String imagePath,
     required PlantAnalysisType type,
+    required String langType,
+    required String cropName,
   });
+
+  Future<PlantAiConfigResponseModel> analyzePlantAppSide();
 }
 
-class PlantAiRemoteDataSourceImpl
-    implements PlantAiRemoteDataSource {
-  final Dio dio;
+class PlantAiRemoteDataSourceImpl implements PlantAiRemoteDataSource {
+  final DioClient dioClient;
 
-  PlantAiRemoteDataSourceImpl({
-    required this.dio,
-  });
-
-  // ============================================================
-  // SAME AS JAVA API_KEY
-  // ============================================================
-
-  static const String _apiKey =
-      'AIzaSyCIvxzxeSByWOxL4Ao9FgDCg8lcynFimbg';
-
-  // ============================================================
-  // SAME AS JAVA API_URL
-  // ============================================================
-
-  static const String _apiUrl =
-      'https://generativelanguage.googleapis.com/'
-      'v1beta/models/gemini-2.0-flash:generateContent';
+  PlantAiRemoteDataSourceImpl({required this.dioClient});
 
   @override
-  Future<PlantAnalysisModel> analyzePlant({
+  Future<CropDiseaseResponseModel> analyzePlant({
     required String imagePath,
     required PlantAnalysisType type,
+    required String langType,
+    required String cropName,
   }) async {
-    try {
-      if (_apiKey.trim().isEmpty ||
-          _apiKey == 'YOUR_GEMINI_API_KEY') {
-        throw Exception(
-          'Please configure Gemini API key.',
-        );
-      }
-
-      final File imageFile =
-          File(imagePath);
-
-      if (!await imageFile.exists()) {
-        throw Exception(
-          'Selected image not found.',
-        );
-      }
-
-      // Read image
-      final List<int> imageBytes =
-          await imageFile.readAsBytes();
-
-      // Same as Java Base64.encodeToString(...)
-      final String base64Image =
-          base64Encode(
-        imageBytes,
-      );
-
-      // ========================================================
-      // JAVA:
-      // sendImageAndQuestion()
-      // ========================================================
-
-      final String marathiResult =
-          await _sendGeminiRequest(
-        base64Image:
-            base64Image,
-        prompt:
-            type.marathiPrompt,
-      );
-
-      // ========================================================
-      // JAVA:
-      // sendImageAndQuestionEnglish()
-      // ========================================================
-
-      final String englishResult =
-          await _sendGeminiRequest(
-        base64Image:
-            base64Image,
-        prompt:
-            type.englishPrompt,
-      );
-
-      return PlantAnalysisModel(
-        marathiResult:
-            marathiResult,
-        englishResult:
-            englishResult,
-      );
-    } on DioException catch (e) {
-      throw Exception(
-        _getDioMessage(e),
-      );
-    }
-  }
-
-  // ============================================================
-  // GEMINI REQUEST
-  // ============================================================
-
-  Future<String> _sendGeminiRequest({
-    required String base64Image,
-    required String prompt,
-  }) async {
-    // Same JSON structure as Java
-    final Map<String, dynamic> body = {
-      'contents': [
-        {
-          'parts': [
-            {
-              'inlineData': {
-                'mimeType':
-                    'image/jpeg',
-                'data':
-                    base64Image,
-              },
-            },
-            {
-              'text':
-                  prompt,
-            },
-          ],
-        },
-      ],
-    };
-
-    final Response<dynamic> response =
-        await dio.post(
-      _apiUrl,
-      data:
-          body,
-      options:
-          Options(
-        headers: {
-          // Same as Java:
-          // .addHeader("x-goog-api-key", API_KEY)
-          'x-goog-api-key':
-              _apiKey,
-
-          'Content-Type':
-              'application/json',
-
-          'Accept':
-              'application/json',
-        },
-      ),
+    final response = await dioClient.client.post(
+      ApiClient.getimagedisese,
+      data: Dio.FormData.fromMap({
+        'image': await Dio.MultipartFile.fromFile(
+          imagePath,
+          filename: imagePath.split('/').last,
+        ),
+        'crop_name': cropName,
+        'language': langType,
+        'type': type.name,
+      }),
+      options: Dio.Options(contentType: 'multipart/form-data'),
     );
 
-    final dynamic data =
-        response.data;
+    print('========== PLANT ANALYSIS API ==========');
+    print('Crop Name: $cropName');
+    print('Language: $langType');
+    print('Type: ${type.name}');
+    print('Image Path: $imagePath');
+    print('Status Code: ${response.statusCode}');
+    print('Response: ${response.data}');
+    print('========================================');
 
-    if (data is! Map) {
+    dynamic responseData = response.data;
+
+    // Decode response if API returns a JSON string.
+    if (responseData is String) {
+      responseData = jsonDecode(responseData);
+    }
+
+    // Validate response structure.
+    if (responseData is! Map<String, dynamic>) {
+      throw Exception('Invalid plant analysis response');
+    }
+
+    // Convert complete response into model.
+    final responseModel = CropDiseaseResponseModel.fromJson(responseData);
+
+    // Validate API status.
+    if (!responseModel.status) {
       throw Exception(
-        'Invalid Gemini response.',
+        responseModel.message.isNotEmpty
+            ? responseModel.message
+            : 'Unable to analyze plant',
       );
     }
 
-    final dynamic candidates =
-        data['candidates'];
-
-    if (candidates is! List ||
-        candidates.isEmpty) {
-      throw Exception(
-        'No Gemini response found.',
-      );
+    // Validate result.
+    if (responseModel.result == null) {
+      throw Exception('Plant analysis result not found');
     }
 
-    final dynamic firstCandidate =
-        candidates.first;
-
-    if (firstCandidate is! Map) {
-      throw Exception(
-        'Invalid Gemini candidate.',
-      );
-    }
-
-    final dynamic content =
-        firstCandidate['content'];
-
-    if (content is! Map) {
-      throw Exception(
-        'Gemini content not found.',
-      );
-    }
-
-    final dynamic parts =
-        content['parts'];
-
-    if (parts is! List ||
-        parts.isEmpty) {
-      throw Exception(
-        'Gemini result is empty.',
-      );
-    }
-
-    final dynamic firstPart =
-        parts.first;
-
-    if (firstPart is! Map) {
-      throw Exception(
-        'Invalid Gemini result.',
-      );
-    }
-
-    final String text =
-        firstPart['text']
-                ?.toString()
-                .trim() ??
-            '';
-
-    if (text.isEmpty) {
-      throw Exception(
-        'Gemini returned empty response.',
-      );
-    }
-
-    return text;
+    return responseModel;
   }
 
-  String _getDioMessage(
-    DioException e,
-  ) {
-    final dynamic data =
-        e.response?.data;
+  @override
+  Future<PlantAiConfigResponseModel> analyzePlantAppSide() async {
+    final response = await dioClient.client.post(ApiClient.openiAiKey);
 
-    if (data is Map) {
-      final dynamic error =
-          data['error'];
+    dynamic responseData = response.data;
 
-      if (error is Map) {
-        final String message =
-            error['message']
-                    ?.toString()
-                    .trim() ??
-                '';
-
-        if (message.isNotEmpty) {
-          return message;
-        }
-      }
+    if (responseData is String) {
+      responseData = jsonDecode(responseData);
     }
 
-    if (e.type ==
-        DioExceptionType.connectionError) {
-      return 'Please check internet connection.';
+    if (responseData is! Map<String, dynamic>) {
+      throw Exception('Invalid AI configuration response');
     }
 
-    if (e.type ==
-        DioExceptionType.connectionTimeout) {
-      return 'Gemini connection timeout.';
+    final responseModel = PlantAiConfigResponseModel.fromJson(responseData);
+
+    if (!responseModel.status) {
+      throw Exception(
+        responseModel.message.isNotEmpty
+            ? responseModel.message
+            : 'Unable to fetch AI configuration',
+      );
     }
 
-    if (e.type ==
-        DioExceptionType.receiveTimeout) {
-      return 'Gemini response timeout.';
+    if (responseModel.result == null) {
+      throw Exception('AI configuration not found');
     }
 
-    if (e.type ==
-        DioExceptionType.sendTimeout) {
-      return 'Image upload timeout.';
+    if (!responseModel.result!.isValid) {
+      throw Exception('Invalid AI configuration');
     }
 
-    return e.message ??
-        'Unable to analyze plant.';
+    debugPrint('========== PLANT AI CONFIG ==========');
+    debugPrint('Status: ${responseModel.status}');
+    debugPrint('Model: ${responseModel.result!.model}');
+    debugPrint('Max Tokens: ${responseModel.result!.maxOutputTokens}');
+    debugPrint('=====================================');
+
+    return responseModel;
   }
 }

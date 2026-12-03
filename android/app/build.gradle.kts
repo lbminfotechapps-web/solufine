@@ -74,6 +74,7 @@ android {
         implementation(
             "androidx.concurrent:concurrent-futures:1.2.0"
         )
+        implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     }
 }
 

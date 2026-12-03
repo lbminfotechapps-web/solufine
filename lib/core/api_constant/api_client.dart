@@ -255,5 +255,8 @@ class ApiClient {
   static const String submitQuiz = "/submit_quiz";
   static const String getSubmittedQuiz = "/get_submitted_quiz";
   static const String getTaluka = "/get_taluka";
- static const String fcmDelete = "/fcmDelete";
+  static const String fcmDelete = "/fcmDelete";
+  static const String getimagedisese = "/getimagedisese";
+
+  static const String openiAiKey = "/get_openai_key";
 }

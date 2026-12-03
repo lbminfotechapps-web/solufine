@@ -1,0 +1,17 @@
+enum VoiceFieldType {
+  text,
+  multiline,
+  integer,
+  decimal,
+  mobile,
+  email,
+  date,
+  time,
+  dropdown,
+  apiSearch,
+  multiSelect,
+  yesNo,
+  checkbox,
+  attachment,
+  custom,
+}

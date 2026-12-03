@@ -16,7 +16,8 @@
 <!-- Location -->
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
+<uses-permission
+    android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
         android:label="Solufine Agritech"
         android:name="${applicationName}"
@@ -111,5 +112,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+
+         <intent>
+        <action
+            android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
     </queries>
 </manifest>
