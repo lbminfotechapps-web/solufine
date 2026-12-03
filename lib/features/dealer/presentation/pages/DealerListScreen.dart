@@ -21,6 +21,7 @@ import 'package:solufine/features/dealer/presentation/bloc/dealerlist_bloc.dart'
 import 'package:solufine/features/dealer/presentation/bloc/dealerlist_event.dart';
 import 'package:solufine/features/dealer/presentation/bloc/dealerlist_state.dart';
 import 'package:flutter/material.dart';
+import 'package:solufine/features/future_dealer/domain/entities/future_dealer_entity.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:go_router/go_router.dart';
@@ -682,39 +683,138 @@ class _DealerListScreenState extends State<DealerListScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _searchText.isEmpty
-                                    ? 'Your dealers'
-                                    : 'Search results',
-                                style: AppTextStyles.sectionTitle.copyWith(
-                                  letterSpacing: -0.4,
-                                  color: context.primaryTextColor,
-                                ),
+                       
+                       
+                       
+                        // child: Row(
+                        //   children: [
+                        //     Expanded(
+                        //       child: Text(
+                        //         _searchText.isEmpty
+                        //             ? 'Your dealers'
+                        //             : 'Search results',
+                        //         style: AppTextStyles.sectionTitle.copyWith(
+                        //           letterSpacing: -0.4,
+                        //           color: context.primaryTextColor,
+                        //         ),
+                        //       ),
+                        //     ),
+
+                            
+
+                        //     Container(
+                        //       padding: const EdgeInsets.symmetric(
+                        //         horizontal: 10,
+                        //         vertical: 5,
+                        //       ),
+                        //       decoration: BoxDecoration(
+                        //         color: context.primaryColor.withValues(
+                        //           alpha: 0.08,
+                        //         ),
+                        //         borderRadius: BorderRadius.circular(8),
+                        //       ),
+                        //       child: Text(
+                        //         '${dealers.length}',
+                        //         style: AppTextStyles.buttonSmall.copyWith(
+                        //           color: context.primaryColor,
+                        //         ),
+                        //       ),
+                        //     ),
+                        //   ],
+                        // ),
+
+
+                      child: Row(
+                        children: [
+                          // EXISTING TITLE
+                          Expanded(
+                            child: Text(
+                              _searchText.isEmpty
+                                  ? 'Your dealers'
+                                  : 'Search results',
+                              style: AppTextStyles.sectionTitle.copyWith(
+                                letterSpacing: -0.4,
+                                color: context.primaryTextColor,
                               ),
                             ),
-                            Container(
+                          ),
+
+                          // EXISTING DEALER COUNT
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.primaryColor.withValues(
+                                alpha: 0.08,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${dealers.length}',
+                              style: AppTextStyles.buttonSmall.copyWith(
+                                color: context.primaryColor,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(width: 8),
+
+                          // ==========================================
+                          // NEW: FUTURE DEALER BUTTON
+                          // ==========================================
+
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final dealer = await context
+                                  .pushNamed<FutureDealerEntity>('futureDealer');
+                              if (!context.mounted || dealer == null) return;
+
+                              context.pushNamed('dealrFollowUpAdd', extra: dealer);
+                            },
+
+                            icon: const Icon(
+                              Icons.storefront_outlined,
+                              size: 16,
+                            ),
+
+                            label: Text(
+                              'Future Dealer',
+                              style: AppTextStyles.buttonSmall.copyWith(
+                                color: Colors.white,
+                              ),
+                            ),
+
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: context.primaryColor,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+
+                              minimumSize: const Size(0, 34),
+
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
-                                vertical: 5,
+                                vertical: 8,
                               ),
-                              decoration: BoxDecoration(
-                                color: context.primaryColor.withValues(
-                                  alpha: 0.08,
-                                ),
+
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+                              shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: Text(
-                                '${dealers.length}',
-                                style: AppTextStyles.buttonSmall.copyWith(
-                                  color: context.primaryColor,
-                                ),
-                              ),
                             ),
-                          ],
-                        ),
+                          ),
+
+                          // ==========================================
+                          // END FUTURE DEALER BUTTON
+                          // ==========================================
+                        ],
+                      ),
+
+                        
+
+
                       ),
                       Expanded(
                         child: dealers.isEmpty

@@ -11,6 +11,7 @@ import 'package:solufine/core/di/calendar_report_di.dart';
 import 'package:solufine/core/di/consultant_doctor_di.dart';
 import 'package:solufine/core/di/database_di.dart';
 import 'package:solufine/core/di/dealer_activity_di.dart';
+import 'package:solufine/core/di/future_dealer_di.dart';
 import 'package:solufine/core/di/growth_report_di.dart';
 import 'package:solufine/core/di/jeep_campaign_di.dart';
 import 'package:solufine/core/di/plant_doctor_di.dart';
@@ -63,6 +64,7 @@ import 'package:solufine/core/di/top_ten_dealer_di.dart';
 import 'package:solufine/core/di/visit_month_wise_di.dart';
 import 'package:solufine/core/di/visit_report_di.dart';
 import 'package:get_it/get_it.dart';
+import 'package:solufine/core/di/visiting_card_di.dart';
 
 final sl = GetIt.instance;
 
@@ -130,6 +132,8 @@ await ThemeDI.register(sl);
   await initFieldVisitDi();
   await initComplaintFormDi();
    initQuizDI();
+   await initFutureDealerDi();
+   await initVisitingCardDi();
 
 }
 
