@@ -1,5 +1,8 @@
 import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/di/demo_distributor_di.dart';
+import 'package:solufine/features/future_dealer/domain/entities/future_dealer_entity.dart';
+import 'package:solufine/features/future_dealer/presentation/bloc/future_dealer_bloc.dart';
+import 'package:solufine/features/future_dealer/presentation/pages/future_dealer_page.dart';
 import 'package:solufine/features/home/presentation/quiz_articals.dart';
 import 'package:solufine/features/marketing/demodistributor/presentation/pages/demo_distributor_page.dart';
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
@@ -132,6 +135,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:solufine/features/visit_month_wise/presentation/bloc/visit_month_wise_bloc.dart';
 import 'package:solufine/features/visit_month_wise/presentation/pages/visit_month_wise_report_page.dart';
+import 'package:solufine/features/visiting_card/presentation/bloc/visiting_card_bloc.dart';
+import 'package:solufine/features/visiting_card/presentation/pages/visiting_card_scan_page.dart';
 
 class AppRouter {
   static final navigatorKey = GlobalKey<NavigatorState>();
@@ -238,6 +243,8 @@ class AppRouter {
   static const String productanalysisreport = '/productanalysisreport';
   static const String quizArticals = '/quizArticals';
   static const String quizAnswerList = '/quizAnswerList';
+  static const String futureDealer = '/futureDealer';
+   static const String scanVisitinCard = '/scanVisitinCard';
 
   static final GoRouter router = GoRouter(
     navigatorKey: navigatorKey,
@@ -358,6 +365,32 @@ class AppRouter {
           return const SalesReturnHistoryPage();
         },
       ),
+
+
+  GoRoute(
+  path: futureDealer,
+  name: 'futureDealer',
+
+  builder: (context, state) {
+    return BlocProvider<FutureDealerBloc>(
+      create: (_) => sl<FutureDealerBloc>(),
+      child: const FutureDealerPage(),
+    );
+  },
+),
+
+
+GoRoute(
+  path: scanVisitinCard,
+  name: 'scanVisitinCard',
+
+  builder: (context, state) {
+    return BlocProvider<VisitingCardBloc>(
+      create: (_) => sl<VisitingCardBloc>(),
+      child: const VisitingCardScanPage(),
+    );
+  },
+),
 
       GoRoute(
         path: gallery,
@@ -1007,7 +1040,10 @@ class AppRouter {
         path: dealrFollowUpAdd,
         name: 'dealrFollowUpAdd',
         builder: (context, state) {
-          return DealerFollowupAdd();
+          final extra = state.extra;
+          return DealerFollowupAdd(
+            futureDealer: extra is FutureDealerEntity ? extra : null,
+          );
         },
       ),
       GoRoute(
