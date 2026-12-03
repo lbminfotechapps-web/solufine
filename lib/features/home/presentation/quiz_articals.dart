@@ -50,85 +50,77 @@ class _QuizArticalsState extends State<_ArticlesView> {
   }
 
   // Retrieve the logged-in user and load articles.
- Future<void> _getArticles() async {
-  if (_isLoadingSession) return;
+  Future<void> _getArticles() async {
+    if (_isLoadingSession) return;
 
-  setState(() {
-    _isLoadingSession = true;
-    _sessionError = null;
-  });
+    setState(() {
+      _isLoadingSession = true;
+      _sessionError = null;
+    });
 
-  try {
-    final userData = await SecureStorage.instance.getUserData();
+    try {
+      final userData = await SecureStorage.instance.getUserData();
 
-    final userId = int.tryParse(
-      (userData?['user_id'] ?? userData?['userId'] ?? '')
-          .toString()
-          .trim(),
-    );
+      final userId = int.tryParse(
+        (userData?['user_id'] ?? userData?['userId'] ?? '').toString().trim(),
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
+
+      if (userId == null || userId <= 0) {
+        setState(() {
+          _loginUserId = null;
+          _sessionError = 'Login user ID not found';
+        });
+        return;
+      }
+
+      setState(() => _loginUserId = userId);
+
+      debugPrint('GET ARTICLE USER ID: $userId');
+
+      // CALL GET ARTICLE API
+      context.read<QuickAcessBloc>().add(GetArticleEvent(userId.toString()));
+    } catch (e) {
+      debugPrint('GET ARTICLES ERROR: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        _sessionError = 'Unable to retrieve login details or load articles.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingSession = false);
+      }
+    }
+  }
+
+  // Reuse the same user ID when refreshing articles.
+  Future<void> _refreshArticles() async {
+    final userId = _loginUserId;
 
     if (userId == null || userId <= 0) {
-      setState(() {
-        _loginUserId = null;
-        _sessionError = 'Login user ID not found';
-      });
+      await _getArticles();
       return;
     }
 
-    setState(() => _loginUserId = userId);
+    final bloc = context.read<QuickAcessBloc>();
 
-    debugPrint('GET ARTICLE USER ID: $userId');
+    if (bloc.state.quickAccessStatus == QuickAccessStatus.loading) {
+      return;
+    }
 
-    // CALL GET ARTICLE API
-    context.read<QuickAcessBloc>().add(
-      GetArticleEvent(userId.toString()),
+    final completion = bloc.stream.firstWhere(
+      (state) =>
+          state.quickAccessStatus == QuickAccessStatus.success ||
+          state.quickAccessStatus == QuickAccessStatus.failure,
     );
 
-  } catch (e) {
-    debugPrint('GET ARTICLES ERROR: $e');
+    bloc.add(GetArticleEvent(userId.toString()));
 
-    if (!mounted) return;
-
-    setState(() {
-      _sessionError =
-          'Unable to retrieve login details or load articles.';
-    });
-
-  } finally {
-    if (mounted) {
-      setState(() => _isLoadingSession = false);
-    }
+    await completion;
   }
-}
-
-  // Reuse the same user ID when refreshing articles.
-Future<void> _refreshArticles() async {
-  final userId = _loginUserId;
-
-  if (userId == null || userId <= 0) {
-    await _getArticles();
-    return;
-  }
-
-  final bloc = context.read<QuickAcessBloc>();
-
-  if (bloc.state.quickAccessStatus ==
-      QuickAccessStatus.loading) {
-    return;
-  }
-
-  final completion = bloc.stream.firstWhere(
-    (state) =>
-        state.quickAccessStatus == QuickAccessStatus.success ||
-        state.quickAccessStatus == QuickAccessStatus.failure,
-  );
-
-  bloc.add(GetArticleEvent(userId.toString()));
-
-  await completion;
-}
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +130,7 @@ Future<void> _refreshArticles() async {
       backgroundColor: colors.surface,
 
       appBar: const CustomAppBar(
-        title: 'Articles',
+        title: 'Training Articles',
         showBackButton: true,
       ),
 
@@ -154,7 +146,10 @@ Future<void> _refreshArticles() async {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(_sessionError!),
-                  TextButton(onPressed: _getArticles, child: const Text('Retry')),
+                  TextButton(
+                    onPressed: _getArticles,
+                    child: const Text('Retry'),
+                  ),
                 ],
               ),
             );
@@ -165,17 +160,12 @@ Future<void> _refreshArticles() async {
             return const Center(child: Text('Login user ID not found'));
           }
 
-          if (state.quickAccessStatus ==
-                  QuickAccessStatus.loading ||
-              state.quickAccessStatus ==
-                  QuickAccessStatus.initial) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+          if (state.quickAccessStatus == QuickAccessStatus.loading ||
+              state.quickAccessStatus == QuickAccessStatus.initial) {
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (state.quickAccessStatus ==
-                  QuickAccessStatus.failure ||
+          if (state.quickAccessStatus == QuickAccessStatus.failure ||
               state.articleResponseEntity?.status == false) {
             return Center(
               child: Column(
@@ -198,13 +188,10 @@ Future<void> _refreshArticles() async {
             );
           }
 
-          final articles =
-              state.articleResponseEntity?.result ?? [];
+          final articles = state.articleResponseEntity?.result ?? [];
 
           if (articles.isEmpty) {
-            return const Center(
-              child: Text('No articles available.'),
-            );
+            return const Center(child: Text('No articles available.'));
           }
 
           return RefreshIndicator(
@@ -213,8 +200,7 @@ Future<void> _refreshArticles() async {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
               itemCount: articles.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: 12),
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 return _ArticleCard(
                   article: articles[index],
@@ -234,18 +220,13 @@ Future<void> _refreshArticles() async {
 // =====================================================
 
 class _ArticleCard extends StatelessWidget {
-  const _ArticleCard({
-    required this.article,
-    required this.loginUserId,
-  });
+  const _ArticleCard({required this.article, required this.loginUserId});
 
   final ArticleEntity article;
   final int loginUserId;
-  bool get isQuizSubmitted =>
-    article.articlesubmitted.toString().trim() == '1';
+  bool get isQuizSubmitted => article.articlesubmitted.toString().trim() == '1';
 
-  String get articleType =>
-      article.articleType.trim().toLowerCase();
+  String get articleType => article.articleType.trim().toLowerCase();
 
   String get articleUrl {
     final path = article.articlePath.trim();
@@ -262,9 +243,7 @@ class _ArticleCard extends StatelessWidget {
         ? ApiClient.imageBaseUrl
         : '${ApiClient.imageBaseUrl}/';
 
-    return Uri.parse('${baseUrl}article/')
-        .resolve(path)
-        .toString();
+    return Uri.parse('${baseUrl}article/').resolve(path).toString();
   }
 
   @override
@@ -276,9 +255,7 @@ class _ArticleCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colors.outlineVariant.withOpacity(0.7),
-        ),
+        border: Border.all(color: colors.outlineVariant.withOpacity(0.7)),
         boxShadow: [
           BoxShadow(
             color: colors.shadow.withOpacity(0.04),
@@ -372,18 +349,13 @@ class _ArticleCard extends StatelessWidget {
                     if (progress == null) return child;
 
                     return const Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     );
                   },
 
                   errorBuilder: (_, __, ___) {
                     return const Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        size: 42,
-                      ),
+                      child: Icon(Icons.broken_image_outlined, size: 42),
                     );
                   },
                 ),
@@ -429,8 +401,7 @@ class _ArticleCard extends StatelessWidget {
         onTap: () {
           final path = Uri.tryParse(articleUrl)?.path ?? '';
 
-          if (path.toLowerCase().endsWith('.pdf') ||
-              articleType == 'pdf') {
+          if (path.toLowerCase().endsWith('.pdf') || articleType == 'pdf') {
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -496,11 +467,7 @@ class _ArticleCard extends StatelessWidget {
                 ),
               ),
 
-              Icon(
-                Icons.open_in_new_rounded,
-                size: 20,
-                color: colors.primary,
-              ),
+              Icon(Icons.open_in_new_rounded, size: 20, color: colors.primary),
             ],
           ),
         ),
@@ -572,11 +539,7 @@ class _ArticleCard extends StatelessWidget {
 
               const SizedBox(width: 8),
 
-              Icon(
-                Icons.open_in_new_rounded,
-                size: 20,
-                color: colors.primary,
-              ),
+              Icon(Icons.open_in_new_rounded, size: 20, color: colors.primary),
             ],
           ),
         ),
@@ -588,190 +551,154 @@ class _ArticleCard extends StatelessWidget {
   // ARTICLE DETAILS
   // =====================================================
 
- Widget _buildArticleDetails(BuildContext context) {
-  final colors = Theme.of(context).colorScheme;
+  Widget _buildArticleDetails(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
 
-  final description = html
-          .parse(article.articleDescription)
-          .body
-          ?.text
-          .trim() ??
-      '';
+    final description =
+        html.parse(article.articleDescription).body?.text.trim() ?? '';
 
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(9),
-    decoration: BoxDecoration(
-      color: colors.primary.withOpacity(0.025),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(
-        color: colors.primary.withOpacity(0.12),
-        width: 0.8,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: colors.primary.withOpacity(0.025),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.primary.withOpacity(0.12), width: 0.8),
       ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              _getTypeIcon(),
-              size: 19,
-              color: colors.primary,
-            ),
-            const SizedBox(width: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(_getTypeIcon(), size: 19, color: colors.primary),
+              const SizedBox(width: 7),
+              Text(
+                '${article.articleType} Details',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 5),
+
+          Divider(height: 1, color: colors.outlineVariant.withOpacity(0.6)),
+
+          const SizedBox(height: 8),
+
+          // Article Title
+          _detailRow(
+            context,
+            'Title',
             Text(
-              '${article.articleType} Details',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: colors.primary,
+              article.articleTitle,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+
+          // Article URL
+          if (articleType == 'link' || articleType == 'url') ...[
+            const SizedBox(height: 6),
+            _detailRow(
+              context,
+              'Link',
+              GestureDetector(
+                onTap: () => _openUrl(context, articleUrl),
+                child: Text(
+                  articleUrl,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.primary,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
               ),
             ),
           ],
-        ),
 
-        const SizedBox(height: 5),
-
-        Divider(
-          height: 1,
-          color: colors.outlineVariant.withOpacity(0.6),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Article Title
-        _detailRow(
-          context,
-          'Title',
-          Text(
-            article.articleTitle,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          // Article Description
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _detailRow(
+              context,
+              'Description',
+              _ExpandableDescription(description: description),
             ),
-          ),
-        ),
+          ],
 
-        // Article URL
-        if (articleType == 'link' ||
-            articleType == 'url') ...[
-          const SizedBox(height: 6),
-          _detailRow(
-            context,
-            'Link',
-            GestureDetector(
-              onTap: () => _openUrl(context, articleUrl),
-              child: Text(
-                articleUrl,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colors.primary,
-                  decoration: TextDecoration.underline,
+          const SizedBox(height: 10),
+
+          // Start Quiz Button
+          // START QUIZ / VIEW QUIZ BUTTON
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              height: 34,
+              child: ElevatedButton(
+                onPressed: () {
+                  if (isQuizSubmitted) {
+                    _viewQuiz(context);
+                  } else {
+                    _startQuiz(context, loginUserId);
+                  }
+                },
+
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isQuizSubmitted
+                      ? Colors.green.shade700
+                      : colors.primary,
+
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+
+                  minimumSize: Size.zero,
+
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isQuizSubmitted
+                          ? Icons.visibility_outlined
+                          : Icons.quiz_outlined,
+                      size: 16,
+                    ),
+
+                    const SizedBox(width: 6),
+
+                    Text(
+                      isQuizSubmitted ? 'View Quiz' : 'Start Quiz',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+
+                    const SizedBox(width: 6),
+
+                    const Icon(Icons.arrow_forward_rounded, size: 15),
+                  ],
                 ),
               ),
             ),
           ),
         ],
-
-        // Article Description
-        if (description.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          _detailRow(
-            context,
-            'Description',
-            Text(
-              description,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: colors.onSurface,
-              ),
-            ),
-          ),
-        ],
-
-        const SizedBox(height: 10),
-
-        // Start Quiz Button
-       // START QUIZ / VIEW QUIZ BUTTON
-Align(
-  alignment: Alignment.centerRight,
-  child: SizedBox(
-    height: 34,
-    child: ElevatedButton(
-      onPressed: () {
-        if (isQuizSubmitted) {
-          _viewQuiz(context);
-        } else {
-          _startQuiz(context, loginUserId);
-        }
-      },
-
-      style: ElevatedButton.styleFrom(
-        backgroundColor: isQuizSubmitted
-            ? Colors.green.shade700
-            : colors.primary,
-
-        foregroundColor: Colors.white,
-        elevation: 0,
-
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-        ),
-
-        minimumSize: Size.zero,
-
-        tapTargetSize:
-            MaterialTapTargetSize.shrinkWrap,
-
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(7),
-        ),
       ),
+    );
+  }
 
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isQuizSubmitted
-                ? Icons.visibility_outlined
-                : Icons.quiz_outlined,
-            size: 16,
-          ),
-
-          const SizedBox(width: 6),
-
-          Text(
-            isQuizSubmitted
-                ? 'View Quiz'
-                : 'Start Quiz',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(width: 6),
-
-          const Icon(
-            Icons.arrow_forward_rounded,
-            size: 15,
-          ),
-        ],
-      ),
-    ),
-  ),
-),
-      ],
-    ),
-  );
-}
-  Widget _detailRow(
-    BuildContext context,
-    String label,
-    Widget value,
-  ) {
+  Widget _detailRow(BuildContext context, String label, Widget value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -782,17 +709,12 @@ Align(
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
 
-        const Text(
-          ' : ',
-          style: TextStyle(fontSize: 12),
-        ),
+        const Text(' : ', style: TextStyle(fontSize: 12)),
 
         const SizedBox(width: 4),
 
@@ -827,9 +749,7 @@ Align(
       width: double.infinity,
       height: 100,
       decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerHighest,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: const Column(
@@ -837,10 +757,7 @@ Align(
         children: [
           Icon(Icons.insert_drive_file_outlined, size: 30),
           SizedBox(height: 6),
-          Text(
-            'Preview unavailable',
-            style: TextStyle(fontSize: 12),
-          ),
+          Text('Preview unavailable', style: TextStyle(fontSize: 12)),
         ],
       ),
     );
@@ -849,56 +766,45 @@ Align(
   // =====================================================
   // OPEN EXTERNAL URL
   // =====================================================
-Future<void> _startQuiz(
-  BuildContext context,
-  int loginUserId,
-) async {
-  await Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => StartQuizScreen(
-        articleId: article.articleId,
-        articleTitle: article.articleTitle,
-        loginUserId: loginUserId,
+  Future<void> _startQuiz(BuildContext context, int loginUserId) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StartQuizScreen(
+          articleId: article.articleId,
+          articleTitle: article.articleTitle,
+          loginUserId: loginUserId,
+        ),
       ),
-    ),
-  );
+    );
 
-  if (!context.mounted) return;
+    if (!context.mounted) return;
 
-  // REFRESH ARTICLE API
-  context.read<QuickAcessBloc>().add(
-    GetArticleEvent(loginUserId.toString()),
-  );
-}
+    // REFRESH ARTICLE API
+    context.read<QuickAcessBloc>().add(GetArticleEvent(loginUserId.toString()));
+  }
 
-void _viewQuiz(BuildContext context) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => QuizAnswerList(
-        loginUserId: loginUserId,
-        articleId: article.articleId,
+  void _viewQuiz(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuizAnswerList(
+          loginUserId: loginUserId,
+          articleId: article.articleId,
+        ),
       ),
-    ),
-  );
-}
-  Future<void> _openUrl(
-    BuildContext context,
-    String url,
-  ) async {
+    );
+  }
+
+  Future<void> _openUrl(BuildContext context, String url) async {
     try {
       final uri = Uri.tryParse(url);
 
-      if (uri == null ||
-          !['http', 'https'].contains(uri.scheme)) {
+      if (uri == null || !['http', 'https'].contains(uri.scheme)) {
         throw Exception('Invalid URL');
       }
 
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
 
       if (!opened) {
         throw Exception('Unable to open URL');
@@ -908,30 +814,69 @@ void _viewQuiz(BuildContext context) {
 
       if (!context.mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to open link.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Unable to open link.')));
     }
   }
-  
+}
+
+class _ExpandableDescription extends StatefulWidget {
+  const _ExpandableDescription({required this.description});
+  final String description;
+
+  @override
+  State<_ExpandableDescription> createState() => _ExpandableDescriptionState();
+}
+
+class _ExpandableDescriptionState extends State<_ExpandableDescription> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = TextStyle(fontSize: 12, height: 1.4, color: colors.onSurface);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.description, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 2,
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.description, style: style, maxLines: expanded ? null : 2,
+                overflow: expanded ? null : TextOverflow.ellipsis),
+            if (overflows)
+              InkWell(
+                onTap: () => setState(() => expanded = !expanded),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(expanded ? 'See less' : 'See more',
+                      style: TextStyle(fontSize: 11, color: colors.primary,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }
 class ArticleVideoPlayer extends StatefulWidget {
-  const ArticleVideoPlayer({
-    super.key,
-    required this.videoUrl,
-  });
+  const ArticleVideoPlayer({super.key, required this.videoUrl});
 
   final String videoUrl;
 
   @override
-  State<ArticleVideoPlayer> createState() =>
-      _ArticleVideoPlayerState();
+  State<ArticleVideoPlayer> createState() => _ArticleVideoPlayerState();
 }
 
-class _ArticleVideoPlayerState
-    extends State<ArticleVideoPlayer> {
+class _ArticleVideoPlayerState extends State<ArticleVideoPlayer> {
   VideoPlayerController? _videoController;
   ChewieController? _chewieController;
 
@@ -980,7 +925,6 @@ class _ArticleVideoPlayerState
       setState(() {
         _isLoading = false;
       });
-
     } catch (e) {
       debugPrint('VIDEO_ERROR: $e');
 
@@ -1026,10 +970,7 @@ class _ArticleVideoPlayerState
   Widget _buildPlaceholder() {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(
-          color: Colors.white,
-          strokeWidth: 2,
-        ),
+        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
       );
     }
 
@@ -1038,11 +979,7 @@ class _ArticleVideoPlayerState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline,
-              color: Colors.white70,
-              size: 32,
-            ),
+            const Icon(Icons.error_outline, color: Colors.white70, size: 32),
             const SizedBox(height: 8),
             const Text(
               'Unable to load video',
@@ -1050,14 +987,8 @@ class _ArticleVideoPlayerState
             ),
             TextButton.icon(
               onPressed: _initializeVideo,
-              icon: const Icon(
-                Icons.refresh,
-                color: Colors.white,
-              ),
-              label: const Text(
-                'Retry',
-                style: TextStyle(color: Colors.white),
-              ),
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              label: const Text('Retry', style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
@@ -1073,10 +1004,7 @@ class _ArticleVideoPlayerState
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [
-                  Color(0xFF243447),
-                  Color(0xFF101820),
-                ],
+                colors: [Color(0xFF243447), Color(0xFF101820)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -1093,10 +1021,7 @@ class _ArticleVideoPlayerState
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: Colors.white.withOpacity(0.15),
-                    border: Border.all(
-                      color: Colors.white,
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: Colors.white, width: 1.5),
                   ),
                   child: const Icon(
                     Icons.play_arrow_rounded,
@@ -1107,10 +1032,7 @@ class _ArticleVideoPlayerState
                 const SizedBox(height: 8),
                 const Text(
                   'Tap to play video',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white70,
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.white70),
                 ),
               ],
             ),
@@ -1122,24 +1044,14 @@ class _ArticleVideoPlayerState
             right: 0,
             child: Container(
               color: Colors.black54,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: const Row(
                 children: [
-                  Icon(
-                    Icons.play_arrow_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
+                  Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
                   SizedBox(width: 8),
                   Text(
                     '0:00',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: Colors.white, fontSize: 11),
                   ),
                   SizedBox(width: 10),
                   Expanded(
@@ -1158,6 +1070,7 @@ class _ArticleVideoPlayerState
     );
   }
 }
+
 class ArticleFullImageScreen extends StatelessWidget {
   const ArticleFullImageScreen({
     super.key,
@@ -1177,10 +1090,7 @@ class ArticleFullImageScreen extends StatelessWidget {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         elevation: 0,
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 16),
-        ),
+        title: Text(title, style: const TextStyle(fontSize: 16)),
       ),
 
       body: SizedBox.expand(
@@ -1197,9 +1107,7 @@ class ArticleFullImageScreen extends StatelessWidget {
                 if (progress == null) return child;
 
                 return const Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                  ),
+                  child: CircularProgressIndicator(color: Colors.white),
                 );
               },
 
@@ -1218,9 +1126,7 @@ class ArticleFullImageScreen extends StatelessWidget {
 
                       Text(
                         'Unable to load image',
-                        style: TextStyle(
-                          color: Colors.white,
-                        ),
+                        style: TextStyle(color: Colors.white),
                       ),
                     ],
                   ),
@@ -1233,6 +1139,7 @@ class ArticleFullImageScreen extends StatelessWidget {
     );
   }
 }
+
 class ArticlePdfScreen extends StatefulWidget {
   const ArticlePdfScreen({
     super.key,
@@ -1244,14 +1151,11 @@ class ArticlePdfScreen extends StatefulWidget {
   final String title;
 
   @override
-  State<ArticlePdfScreen> createState() =>
-      _ArticlePdfScreenState();
+  State<ArticlePdfScreen> createState() => _ArticlePdfScreenState();
 }
 
-class _ArticlePdfScreenState
-    extends State<ArticlePdfScreen> {
-  final PdfViewerController _pdfController =
-      PdfViewerController();
+class _ArticlePdfScreenState extends State<ArticlePdfScreen> {
+  final PdfViewerController _pdfController = PdfViewerController();
 
   int _currentPage = 1;
   int _totalPages = 0;
@@ -1270,10 +1174,7 @@ class _ArticlePdfScreenState
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: CustomAppBar(
-        title: widget.title,
-        showBackButton: true,
-      ),
+      appBar: CustomAppBar(title: widget.title, showBackButton: true),
 
       body: _hasError
           ? Center(
@@ -1322,8 +1223,7 @@ class _ArticlePdfScreenState
                       if (!mounted) return;
 
                       setState(() {
-                        _totalPages =
-                            details.document.pages.count;
+                        _totalPages = details.document.pages.count;
                       });
                     },
 
@@ -1331,15 +1231,12 @@ class _ArticlePdfScreenState
                       if (!mounted) return;
 
                       setState(() {
-                        _currentPage =
-                            details.newPageNumber;
+                        _currentPage = details.newPageNumber;
                       });
                     },
 
                     onDocumentLoadFailed: (details) {
-                      debugPrint(
-                        'PDF_ERROR: ${details.description}',
-                      );
+                      debugPrint('PDF_ERROR: ${details.description}');
 
                       if (!mounted) return;
 
@@ -1358,26 +1255,20 @@ class _ArticlePdfScreenState
                       decoration: BoxDecoration(
                         color: colors.surface,
                         border: Border(
-                          top: BorderSide(
-                            color: colors.outlineVariant,
-                          ),
+                          top: BorderSide(color: colors.outlineVariant),
                         ),
                       ),
 
                       child: Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           IconButton(
                             onPressed: _currentPage > 1
                                 ? () {
-                                    _pdfController
-                                        .previousPage();
+                                    _pdfController.previousPage();
                                   }
                                 : null,
-                            icon: const Icon(
-                              Icons.chevron_left_rounded,
-                            ),
+                            icon: const Icon(Icons.chevron_left_rounded),
                           ),
 
                           Text(
@@ -1389,16 +1280,12 @@ class _ArticlePdfScreenState
                           ),
 
                           IconButton(
-                            onPressed:
-                                _currentPage < _totalPages
-                                    ? () {
-                                        _pdfController
-                                            .nextPage();
-                                      }
-                                    : null,
-                            icon: const Icon(
-                              Icons.chevron_right_rounded,
-                            ),
+                            onPressed: _currentPage < _totalPages
+                                ? () {
+                                    _pdfController.nextPage();
+                                  }
+                                : null,
+                            icon: const Icon(Icons.chevron_right_rounded),
                           ),
                         ],
                       ),

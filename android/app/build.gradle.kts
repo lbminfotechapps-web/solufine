@@ -74,11 +74,7 @@ android {
         implementation(
             "androidx.concurrent:concurrent-futures:1.2.0"
         )
-
-          // Google ML Kit - Hindi and Marathi OCR
-    implementation(
-        "com.google.mlkit:text-recognition-devanagari:16.0.1"
-    )
+        implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     }
 }
 

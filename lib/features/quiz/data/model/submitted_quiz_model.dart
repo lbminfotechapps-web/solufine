@@ -1,17 +1,14 @@
 import '../../domain/entities/submitted_quiz_entity.dart';
 
 // COMPLETE API RESPONSE MODEL
-class SubmittedQuizResponseModel
-    extends SubmittedQuizResponseEntity {
+class SubmittedQuizResponseModel extends SubmittedQuizResponseEntity {
   const SubmittedQuizResponseModel({
     required super.status,
     required super.message,
     required super.result,
   });
 
-  factory SubmittedQuizResponseModel.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory SubmittedQuizResponseModel.fromJson(Map<String, dynamic> json) {
     return SubmittedQuizResponseModel(
       status: json['status'] == true,
 
@@ -50,45 +47,31 @@ class SubmittedQuizModel extends SubmittedQuizEntity {
     required super.score,
   });
 
-  factory SubmittedQuizModel.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory SubmittedQuizModel.fromJson(Map<String, dynamic> json) {
     return SubmittedQuizModel(
-      conductQuizId:
-          json['fld_conduct_quiz_id']?.toString() ?? '',
+      conductQuizId: json['fld_conduct_quiz_id']?.toString() ?? '',
 
-      articleId:
-          json['fld_article_id']?.toString() ?? '',
+      articleId: json['fld_article_id']?.toString() ?? '',
 
-      id:
-          json['fld_id']?.toString() ?? '',
+      id: json['fld_id']?.toString() ?? '',
 
-      quizName:
-          json['fld_quiz_name']?.toString() ?? '',
+      quizName: json['fld_quiz_name']?.toString() ?? '',
 
-      startDate:
-          json['fld_start_date']?.toString() ?? '',
+      startDate: json['fld_start_date']?.toString() ?? '',
 
-      endDate:
-          json['fld_end_date']?.toString() ?? '',
+      endDate: json['fld_end_date']?.toString() ?? '',
 
-      createdBy:
-          json['fld_created_by']?.toString() ?? '',
+      createdBy: json['fld_created_by']?.toString() ?? '',
 
-      createdDate:
-          json['fld_created_date']?.toString() ?? '',
+      createdDate: json['fld_created_date']?.toString() ?? '',
 
-      updatedBy:
-          json['fld_updated_by']?.toString() ?? '',
+      updatedBy: json['fld_updated_by']?.toString() ?? '',
 
-      updatedDate:
-          json['fld_updated_date']?.toString() ?? '',
+      updatedDate: json['fld_updated_date']?.toString() ?? '',
 
-      systemDate:
-          json['fld_system_date']?.toString() ?? '',
+      systemDate: json['fld_system_date']?.toString() ?? '',
 
-      isDeleted:
-          json['fld_isdeleted']?.toString() ?? '',
+      isDeleted: json['fld_isdeleted']?.toString() ?? '',
 
       answers: (json['answers'] as List? ?? [])
           .map(
@@ -98,32 +81,21 @@ class SubmittedQuizModel extends SubmittedQuizEntity {
           )
           .toList(),
 
-      totalQuestions: int.tryParse(
-            json['total_questions']?.toString() ?? '',
-          ) ??
-          0,
+      totalQuestions:
+          int.tryParse(json['total_questions']?.toString() ?? '') ?? 0,
 
-      correctAnswers: int.tryParse(
-            json['correct_answers']?.toString() ?? '',
-          ) ??
-          0,
+      correctAnswers:
+          int.tryParse(json['correct_answers']?.toString() ?? '') ?? 0,
 
-      wrongAnswers: int.tryParse(
-            json['wrong_answers']?.toString() ?? '',
-          ) ??
-          0,
+      wrongAnswers: int.tryParse(json['wrong_answers']?.toString() ?? '') ?? 0,
 
-      score: double.tryParse(
-            json['score']?.toString() ?? '',
-          ) ??
-          0.0,
+      score: double.tryParse(json['score']?.toString() ?? '') ?? 0.0,
     );
   }
 }
 
 // INDIVIDUAL ANSWER MODEL
-class SubmittedQuizAnswerModel
-    extends SubmittedQuizAnswerEntity {
+class SubmittedQuizAnswerModel extends SubmittedQuizAnswerEntity {
   const SubmittedQuizAnswerModel({
     required super.conductQuizDetailId,
     required super.questionId,
@@ -131,33 +103,27 @@ class SubmittedQuizAnswerModel
     required super.answerId,
     required super.answer,
     required super.isCorrect,
+    required super.correctAnswId,
+    required super.correctAnswer,
   });
 
-  factory SubmittedQuizAnswerModel.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory SubmittedQuizAnswerModel.fromJson(Map<String, dynamic> json) {
     return SubmittedQuizAnswerModel(
-      conductQuizDetailId:
-          json['fld_conduct_quiz_detail_id']
-              ?.toString() ?? '',
+      conductQuizDetailId: json['fld_conduct_quiz_detail_id']?.toString() ?? '',
 
-      questionId:
-          json['fld_quiz_question_id']
-              ?.toString() ?? '',
+      questionId: json['fld_quiz_question_id']?.toString() ?? '',
 
-      questionName:
-          json['fld_question_name']
-              ?.toString() ?? '',
+      questionName: json['fld_question_name']?.toString() ?? '',
 
-      answerId:
-          json['fld_quiz_answer_id']
-              ?.toString() ?? '',
+      answerId: json['fld_quiz_answer_id']?.toString() ?? '',
 
-      answer:
-          json['fld_answer']?.toString() ?? '',
+      answer: json['fld_answer']?.toString() ?? '',
 
-      isCorrect:
-          json['fld_is_correct']?.toString() == '1',
+      isCorrect: json['fld_is_correct']?.toString() == '1',
+
+      correctAnswId: json['correct_answer_id']?.toString() ?? '',
+
+      correctAnswer: json['correct_answer']?.toString() ?? '',
     );
   }
 }

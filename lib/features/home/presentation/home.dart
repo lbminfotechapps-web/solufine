@@ -1,5 +1,7 @@
+import 'package:solufine/core/voice_form/presentation/pages/voice_provider_test_page.dart';
 import 'package:solufine/features/home/doman/home_entity/monthly_performance_detail_entity.dart';
 import 'package:solufine/features/home/presentation/widgets/employee_month_ranking_dialog.dart';
+import 'package:solufine/features/plant_doctor/presentation/pages/plant_doctor_page.dart';
 
 import 'widgets/employee_month_marquee.dart';
 import 'package:solufine/core/theme/app_colors.dart';
@@ -765,6 +767,22 @@ class _HomeState extends State<Home> {
             child: Column(
               children: [
                 SizedBox(height: 12.h),
+                                ElevatedButton.icon(
+                  icon: const Icon(Icons.mic_rounded),
+
+                  label: const Text('Test Voice Assistant'),
+
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+
+                      MaterialPageRoute(
+                        builder: (_) =>PlantDoctorPage(),
+                            // const VoiceProviderTestPage(),
+                      ),
+                    );
+                  },
+                ),
                 if (_userId == null)
                   const Padding(
                     padding: EdgeInsets.all(30),
