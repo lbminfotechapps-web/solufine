@@ -16,7 +16,7 @@ class CustomTextFormField extends StatelessWidget {
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
   final bool enabled;
-  final int maxLines;
+  final int? maxLines;
   final int? maxLength;
   final bool readOnly;
   final VoidCallback? onTap;

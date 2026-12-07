@@ -1196,7 +1196,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
 
               _detailRow('Employee', schedule.employeeName),
               _detailRow('Crop', schedule.cropName),
-              _detailRow('Water Qty', '${schedule.waterQty}ML'),
+              _detailRow('Water Qty', '${schedule.waterQty} Ltr'),
 
               SizedBox(height: 10.h),
 

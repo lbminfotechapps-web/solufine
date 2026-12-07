@@ -9,7 +9,6 @@ import 'package:solufine/core/theme/app_dynamic_colors.dart';
 import 'package:solufine/core/theme/app_theme_context.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
 
-import 'package:solufine/core/utility/cameracapturepage.dart';
 import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 import 'package:solufine/core/utility/widgets/custom_button.dart';
 import 'package:solufine/core/utility/widgets/custom_textformfield.dart';
@@ -41,7 +40,12 @@ class _VisitingCardScanPageState
   final _emailController = TextEditingController();
   final _addressController = TextEditingController();
 
+  final _websiteController = TextEditingController();
+  final _designationController = TextEditingController();
+
   bool _isPicking = false;
+  bool _isApplying = false;
+  Set<String> _uncertainFields = {};
 
   @override
   void dispose() {
@@ -52,6 +56,8 @@ class _VisitingCardScanPageState
     _gstController.dispose();
     _emailController.dispose();
     _addressController.dispose();
+    _websiteController.dispose();
+    _designationController.dispose();
 
     super.dispose();
   }
@@ -60,68 +66,39 @@ class _VisitingCardScanPageState
   // CAPTURE OR PICK IMAGE
   // ===========================================
 
-  Future<void> _selectImage({
-    required bool fromCamera,
-  }) async {
-
-    if (_isPicking) return;
-
+  Future<void> _selectImage({required bool fromCamera}) async {
+    if (!mounted || _isPicking || _isApplying) return;
     final bloc = context.read<VisitingCardBloc>();
-
-    if (bloc.state.status ==
-        VisitingCardStatus.loading) {
-      return;
-    }
-
+    if (bloc.state.status == VisitingCardStatus.loading) return;
     FocusScope.of(context).unfocus();
-
     setState(() => _isPicking = true);
-
     try {
-
-      String? path;
-
-      if (fromCamera) {
-
-        path = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
-            builder: (_) => const CameraCapturePage(),
-          ),
-        );
-
-      } else {
-
-        final image = await _picker.pickImage(
-          source: ImageSource.gallery,
-          imageQuality: 95,
-        );
-
-        path = image?.path;
-      }
-
-      if (!mounted ||
-          path == null ||
-          path.trim().isEmpty) {
+      debugPrint('CARD: PICK START (${fromCamera ? "camera" : "gallery"})');
+      final image = await _picker.pickImage(
+        source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+        preferredCameraDevice: CameraDevice.rear,
+      );
+      if (!mounted || bloc.isClosed) return;
+      if (image == null) {
+        debugPrint('CARD: PICK CANCELLED');
         return;
       }
-
-      bloc.add(
-        ScanVisitingCardEvent(path),
-      );
-
-    } catch (e) {
-
-      if (!mounted) return;
-
-      _showMessage(
-        'Unable to select visiting card image.',
-      );
-
-    } finally {
-
-      if (mounted) {
-        setState(() => _isPicking = false);
+      final file = File(image.path);
+      if (!await file.exists()) throw Exception('Image not found.');
+      final size = await file.length();
+      if (size == 0) throw Exception('Image is empty.');
+      if (size > 10 * 1024 * 1024) {
+        throw Exception('Image exceeds 10 MB. Select a smaller clear image.');
       }
+      if (!mounted || bloc.isClosed) return;
+      debugPrint('CARD: PICK SUCCESS ($size bytes)');
+      bloc.add(ScanVisitingCardEvent(image.path));
+      debugPrint('CARD: EVENT DISPATCHED');
+    } catch (e) {
+      debugPrint('CARD: PICK FAILED (${e.runtimeType})');
+      if (mounted) _showMessage('Unable to select image: $e');
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
     }
   }
 
@@ -138,6 +115,11 @@ class _VisitingCardScanPageState
     _gstController.text = card.gstNo;
     _emailController.text = card.email;
     _addressController.text = card.address;
+    _websiteController.text = card.website;
+    _designationController.text = card.designation;
+    setState(() {
+      _uncertainFields = card.uncertainFields.toSet();
+    });
   }
 
   void _showMessage(String message) {
@@ -160,29 +142,71 @@ class _VisitingCardScanPageState
   // RETURN EDITED DATA TO DEALER FORM
   // ===========================================
 
-  void _applyDetails(VisitingCardEntity card) {
+  Future<void> _applyDetails(VisitingCardEntity card) async {
+    if (_isApplying || _isPicking) return;
+    final bloc = context.read<VisitingCardBloc>();
+    if (bloc.state.status != VisitingCardStatus.success ||
+        bloc.state.card != card) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    if (!(_formKey.currentState?.validate() ?? false)) {
+    final mobile = _mobileController.text.trim();
+    final alternate = _alternateController.text.trim();
+    if (mobile.isNotEmpty && mobile == alternate) {
+      _showMessage('Primary and alternate mobile must be different.');
       return;
     }
 
     FocusScope.of(context).unfocus();
-
+    final imagePath = bloc.state.imagePath;
     final result = VisitingCardEntity(
+      detected: true,
+      cardType: card.cardType,
       shopName: _shopController.text.trim(),
       ownerName: _ownerController.text.trim(),
-      mobileNo: _mobileController.text.trim(),
-      alternateMobileNo:
-          _alternateController.text.trim(),
+      mobileNo: mobile,
+      alternateMobileNo: alternate,
       gstNo: _gstController.text.trim().toUpperCase(),
       email: _emailController.text.trim(),
       address: _addressController.text.trim(),
       rawText: card.rawText,
-      website: card.website,
-      designation: card.designation,
+      website: _websiteController.text.trim(),
+      designation: _designationController.text.trim(),
+      uncertainFields: const [],
+      requiresReview: false,
     );
 
-    Navigator.pop(context, result);
+    setState(() => _isApplying = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Verify visiting card'),
+          content: const Text(
+            'Confirm that every field matches the original card. '
+            'Check highlighted fields and leave absent or unreadable '
+            'information blank. Applying replaces existing contact details.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Review again'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Confirm & apply'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || bloc.isClosed) return;
+      await bloc.saveVerifiedCard(imagePath, result);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      Navigator.pop(context, result);
+    } catch (_) {
+      if (mounted) _showMessage('Unable to save verified details. Please retry.');
+    } finally {
+      if (mounted) setState(() => _isApplying = false);
+    }
   }
 
   // ===========================================
@@ -228,7 +252,9 @@ class _VisitingCardScanPageState
           appBar: CustomAppBar(
             title: 'Scan Visiting Card',
             showBackButton: true,
-            onBackTap: () => Navigator.pop(context),
+            onBackTap: () {
+              if (!_isApplying) Navigator.pop(context);
+            },
           ),
 
           bottomNavigationBar: hasResult
@@ -240,10 +266,11 @@ class _VisitingCardScanPageState
                       text: 'Apply to Dealer Form',
 
                       onPressed: () {
+                        if (_isApplying || _isPicking) return;
                         _applyDetails(state.card!);
                       },
 
-                      isLoading: false,
+                      isLoading: _isApplying,
 
                       backgroundColor:
                           context.primaryColor,
@@ -279,7 +306,7 @@ class _VisitingCardScanPageState
                   SizedBox(height: 16.h),
 
                   _buildCaptureButtons(
-                    isLoading || _isPicking,
+                    isLoading || _isPicking || _isApplying,
                   ),
 
                   if (isLoading) ...[
@@ -444,6 +471,41 @@ class _VisitingCardScanPageState
   // IMAGE PREVIEW
   // ===========================================
 
+  Future<void> _showFullImage(String path) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: SizedBox(
+          height: MediaQuery.of(dialogContext).size.height * 0.7,
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Pinch to zoom'),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 5,
+                  child: Center(child: Image.file(File(path))),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildImagePreview(
     String imagePath,
     bool isLoading,
@@ -476,17 +538,15 @@ class _VisitingCardScanPageState
 
             if (imagePath.isNotEmpty)
 
-              Image.file(
-                File(imagePath),
-                fit: BoxFit.contain,
-
-                errorBuilder: (_, __, ___) {
-                  return const Center(
-                    child: Icon(
-                      Icons.broken_image_outlined,
-                    ),
-                  );
-                },
+              GestureDetector(
+                onTap: isLoading ? null : () => _showFullImage(imagePath),
+                child: Image.file(
+                  File(imagePath),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.broken_image_outlined),
+                  ),
+                ),
               )
 
             else
@@ -819,163 +879,68 @@ class _VisitingCardScanPageState
   // ===========================================
 
   Widget _buildReviewForm() {
-
+    final card = context.read<VisitingCardBloc>().state.card;
     return Form(
       key: _formKey,
-
       child: Container(
-
         width: double.infinity,
-
         padding: EdgeInsets.all(16.w),
-
         decoration: BoxDecoration(
           color: context.appCard,
-
-          borderRadius:
-              BorderRadius.circular(20.r),
-
-          border: Border.all(
-            color: context.appBorder,
-          ),
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(color: context.appBorder),
         ),
-
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Text('Card type: ${card?.cardType ?? 'unknown'}',
+            //     style: AppTextStyles.cardTitle),
+            // SizedBox(height: 10.h),
+            // Text(
+            //   'Tap the image to zoom. Compare every field with the card.',
+            //   style: AppTextStyles.bodySmall,
+            // ),
 
 
-          // children: [
-
-          //   Row(
-          //     children: [
-
-          //       Icon(
-          //         Icons.contact_page_outlined,
-          //         color: context.appPrimary,
-          //       ),
-
-          //       SizedBox(width: 8.w),
-
-          //       Expanded(
-          //         child: Text(
-          //           'Extracted Information',
-          //           style: AppTextStyles.cardTitle,
-          //         ),
-          //       ),
-          //     ],
-          //   ),
-
-          //   SizedBox(height: 6.h),
-
-          //   Text(
-          //     'You can edit any incorrect information.',
-          //     style: AppTextStyles.bodySmall.copyWith(
-          //       color: context.appSubText,
-          //     ),
-          //   ),
-
-          //   SizedBox(height: 20.h),
-
-          //   _buildField(
-          //     controller: _shopController,
-          //     label: 'Shop Name',
-          //     icon: Icons.storefront_outlined,
-          //   ),
-
-          //   _buildField(
-          //     controller: _ownerController,
-          //     label: 'Owner Name',
-          //     icon: Icons.person_outline,
-          //   ),
-
-          //   _buildField(
-          //     controller: _mobileController,
-          //     label: 'Mobile Number',
-          //     icon: Icons.phone_outlined,
-          //     maxLength: 10,
-          //     keyboardType: TextInputType.phone,
-          //     validator: _validateMobile,
-          //   ),
-
-          //   _buildField(
-          //     controller: _alternateController,
-          //     label: 'Alternate Mobile Number',
-          //     icon: Icons.phone_in_talk_outlined,
-          //     maxLength: 10,
-          //     keyboardType: TextInputType.phone,
-          //     validator: _validateMobile,
-          //   ),
-
-          //   _buildField(
-          //     controller: _gstController,
-          //     label: 'GST Number',
-          //     icon: Icons.receipt_long_outlined,
-          //     maxLength: 15,
-
-          //     validator: (value) {
-
-          //       final gst =
-          //           value?.trim().toUpperCase() ?? '';
-
-          //       if (gst.isEmpty) return null;
-
-          //       if (!RegExp(
-          //         r'^[0-9]{2}[A-Z]{5}[0-9]{4}'
-          //         r'[A-Z][1-9A-Z]Z[0-9A-Z]$',
-          //       ).hasMatch(gst)) {
-
-          //         return 'Enter valid GST number';
-          //       }
-
-          //       return null;
-          //     },
-          //   ),
-
-          //   _buildField(
-          //     controller: _emailController,
-          //     label: 'Email Address',
-          //     icon: Icons.mail_outline,
-          //     keyboardType:
-          //         TextInputType.emailAddress,
-
-          //     validator: (value) {
-
-          //       final email = value?.trim() ?? '';
-
-          //       if (email.isEmpty) return null;
-
-          //       if (!RegExp(
-          //         r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-          //       ).hasMatch(email)) {
-
-          //         return 'Enter valid email address';
-          //       }
-
-          //       return null;
-          //     },
-          //   ),
-
-          //   _buildField(
-          //     controller: _addressController,
-          //     label: 'Business Address',
-          //     icon: Icons.location_on_outlined,
-          //     maxLines: 3,
-          //   ),
-          // ],
+            // if (_uncertainFields.isNotEmpty) ...[
+            //   SizedBox(height: 10.h),
+            //   Text(
+            //     'AI flagged: ${_uncertainFields.join(', ')}. Please review.',
+            //     style: TextStyle(color: Colors.orange.shade800),
+            //   ), 
+            // ],
 
 
 
 
+            SizedBox(height: 14.h),
+            _buildField(controller: _shopController, label: 'Shop / Farm Name',
+                fieldName: 'shop_name', icon: Icons.storefront_outlined),
+            _buildField(controller: _ownerController, label: 'Owner / Farmer Name',
+                fieldName: 'owner_name', icon: Icons.person_outline),
+            _buildField(controller: _mobileController, label: 'Mobile Number',
+                fieldName: 'mobile_no', icon: Icons.phone_outlined,
+                keyboardType: TextInputType.phone, validator: _validateMobile),
+            _buildField(controller: _alternateController, label: 'Alternate Mobile Number',
+                fieldName: 'alternate_mobile_no', icon: Icons.phone_in_talk_outlined,
+                keyboardType: TextInputType.phone, validator: _validateMobile),
+            _buildField(controller: _gstController, label: 'GST Number',
+                fieldName: 'gst_no', icon: Icons.receipt_long_outlined,
+                validator: _validateGst),
+            _buildField(controller: _emailController, label: 'Email Address',
+                fieldName: 'email', icon: Icons.mail_outline,
+                keyboardType: TextInputType.emailAddress, validator: _validateEmail),
+            _buildField(controller: _addressController, label: 'Complete Address',
+                fieldName: 'address', icon: Icons.location_on_outlined,
+                keyboardType: TextInputType.multiline, maxLines: 5),
+            _buildField(controller: _websiteController, label: 'Website',
+                fieldName: 'website', icon: Icons.language,
+                keyboardType: TextInputType.url),
+            _buildField(controller: _designationController, label: 'Designation',
+                fieldName: 'designation', icon: Icons.badge_outlined),
+          ],
         ),
-        
       ),
-
-
-
-
-
-
     );
   }
 
@@ -983,40 +948,70 @@ class _VisitingCardScanPageState
     required TextEditingController controller,
     required String label,
     required IconData icon,
-    int maxLines = 1,
+    required String fieldName,
+    int? maxLines = 1,
     int? maxLength,
     TextInputType keyboardType = TextInputType.text,
     String? Function(String?)? validator,
   }) {
-
     return Padding(
-
       padding: EdgeInsets.only(bottom: 12.h),
-
-      child: CustomTextFormField(
-        controller: controller,
-        hintText: label,
-        labelText: label,
-        prefixIcon: icon,
-        maxLines: maxLines,
-        maxLength: maxLength,
-        keyboardType: keyboardType,
-        validator: validator,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_uncertainFields.contains(fieldName))
+            Padding(
+              padding: EdgeInsets.only(bottom: 6.h),
+              child: Text('Please verify $label',
+                style: TextStyle(color: Colors.orange.shade800, fontSize: 12.sp)),
+            ),
+          AbsorbPointer(
+            absorbing: _isApplying || _isPicking,
+            child: CustomTextFormField(
+              controller: controller,
+              hintText: label,
+              labelText: label,
+              prefixIcon: icon,
+              maxLines: maxLines,
+              maxLength: maxLength,
+              keyboardType: keyboardType,
+              validator: validator,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   String? _validateMobile(String? value) {
-
     final mobile = value?.trim() ?? '';
-
     if (mobile.isEmpty) return null;
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(mobile)
+        ? null : 'Enter valid 10 digit mobile number';
+  }
 
-    if (!RegExp(r'^\d{10}$').hasMatch(mobile)) {
-      return 'Enter valid 10 digit mobile number';
+  String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty) return null;
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+        ? null : 'Enter valid email address';
+  }
+
+  String? _validateGst(String? value) {
+    final gst = value?.trim().toUpperCase() ?? '';
+    if (gst.isEmpty) return null;
+    if (!RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$')
+        .hasMatch(gst)) return 'Invalid GST number';
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    int factor = 2;
+    int sum = 0;
+    for (int i = 13; i >= 0; i--) {
+      final product = factor * chars.indexOf(gst[i]);
+      sum += product ~/ 36 + product % 36;
+      factor = factor == 2 ? 1 : 2;
     }
-
-    return null;
+    return gst[14] == chars[(36 - sum % 36) % 36]
+        ? null : 'GST checksum invalid. Verify printed number.';
   }
 
   // ===========================================

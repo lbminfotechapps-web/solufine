@@ -2014,6 +2014,7 @@ Widget _buildRemarkCard() {
                       fieldKey: _fieldKeys['address'],
                       focusNode: _fieldFocus['address'],
                       labelText: 'Address',
+                      maxLines: null,
                       prefixIcon: Icons.home_outlined,
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
@@ -2715,7 +2716,9 @@ void _fillVisitingCardDetails(
   });
 
   _showMessage(
-    'Visiting card details applied successfully.',
+    card.address.trim().isEmpty
+        ? 'Card details applied. Check the Address field against the card.'
+        : 'Visiting card details applied successfully.',
   );
 }
 
