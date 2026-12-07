@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:solufine/features/plant_doctor/domain/entities/disease_product_response_entity.dart';
 import 'package:solufine/features/plant_doctor/domain/entities/plant_ai_config_entity.dart';
 
 import '../../domain/entities/crop_disease_entity.dart';
@@ -29,6 +30,9 @@ class PlantDoctorState extends Equatable {
 
   final PlantAiConfigResponseEntity? plantAiConfigResponse;
 
+   final DiseaseProductResponseEntity? suggestedProductsResponse;
+  final Map<String, DiseaseProductResponseEntity> suggestedProductsByCode;
+
   final String errorMessage;
 final String loadingMessage;
   const PlantDoctorState({
@@ -44,6 +48,8 @@ final String loadingMessage;
     this.plantAiConfigResponse,
     this.errorMessage = '',
     this.loadingMessage = '',
+    this.suggestedProductsResponse,
+    this.suggestedProductsByCode = const {},
   });
 
   bool get isLoading => status == PlantDoctorStatus.loading;
@@ -68,6 +74,9 @@ final String loadingMessage;
     String? errorMessage,
     String? loadingMessage,
     bool clearAiConfig = false,
+    DiseaseProductResponseEntity? suggestedProductsResponse,
+    Map<String, DiseaseProductResponseEntity>? suggestedProductsByCode,
+      
   }) {
     return PlantDoctorState(
       status: status ?? this.status,
@@ -92,6 +101,9 @@ final String loadingMessage;
 
       errorMessage: errorMessage ?? this.errorMessage,
       loadingMessage: loadingMessage ?? this.loadingMessage,
+ 
+      suggestedProductsResponse: suggestedProductsResponse ?? this.suggestedProductsResponse,
+      suggestedProductsByCode: suggestedProductsByCode ?? this.suggestedProductsByCode,
     );
   }
 
@@ -109,5 +121,7 @@ final String loadingMessage;
     plantAiConfigResponse,
     errorMessage,
     loadingMessage,
+    suggestedProductsResponse,
+    suggestedProductsByCode,
   ];
 }

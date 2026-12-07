@@ -96,7 +96,8 @@ class ApiClient {
   static const String getEmployeeVisitCount = '$baseUrl/getVisitCount';
   static const String getDistrictTaluka = '/get_district_taluka';
   static const String getPersonCategory = '/get_person_category';
-  static const String getCropAndIrigationDetails ='/getCropAndIrigationDetails';
+  static const String getCropAndIrigationDetails =
+      '/getCropAndIrigationDetails';
 
   static const String addFarmerDetails = '/add_farmer_details';
   static const String updateFarmerDtails = '/update_farmer_details';
@@ -257,8 +258,10 @@ class ApiClient {
   static const String getimagedisese = "/getimagedisese";
 
   static const String openiAiKey = "/get_openai_key";
- static const String fcmDelete = "/fcmDelete";
+  static const String fcmDelete = "/fcmDelete";
+  static const String getdiseaseproducts = "/getdiseaseproducts";
 
-// static const String getFutureDealers ='https://YOUR_DOMAIN/index.php/api/nearby-dealers';
- static const String getFutureDealers ='https://places.googleapis.com/v1/places:searchText';
+  // static const String getFutureDealers ='https://YOUR_DOMAIN/index.php/api/nearby-dealers';
+  static const String getFutureDealers =
+      'https://places.googleapis.com/v1/places:searchText';
 }

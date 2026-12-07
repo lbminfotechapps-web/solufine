@@ -1,3 +1,4 @@
+import 'package:solufine/features/plant_doctor/data/models/disease_product_response_model.dart';
 import 'package:solufine/features/plant_doctor/domain/entities/crop_disease_entity.dart';
 import 'package:solufine/features/plant_doctor/domain/entities/plant_ai_config_entity.dart';
 
@@ -36,5 +37,12 @@ class PlantDoctorRepositoryImpl implements PlantDoctorRepository {
   @override
   Future<PlantAiConfigResponseEntity> analyzePlantAppSide() {
     return aiRemoteDataSource.analyzePlantAppSide();
+  }
+
+  @override
+  Future<DiseaseProductResponseModel> suggestedProducts({
+    required String diseaseId,
+  }) {
+    return aiRemoteDataSource.suggestedProducts(diseaseId: diseaseId);
   }
 }

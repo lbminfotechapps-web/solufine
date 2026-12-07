@@ -87,3 +87,12 @@ class ClearPlantDoctorEvent extends PlantDoctorEvent {
 class GetPlantAiConfigEvent extends PlantDoctorEvent {
   const GetPlantAiConfigEvent();
 }
+
+class GetSuggestedProductsEvent extends PlantDoctorEvent {
+  final String diseaseId;
+
+  const GetSuggestedProductsEvent(this.diseaseId);
+
+  @override
+  List<Object?> get props => [diseaseId];
+}

@@ -4,17 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:solufine/core/api_constant/api_client.dart';
 import 'package:solufine/core/theme/app_theme_context.dart';
 import 'package:solufine/core/theme/app_dynamic_colors.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
 import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 
 import '../../domain/entities/plant_analysis_type.dart';
+import '../../domain/entities/disease_product_response_entity.dart';
 import '../../domain/entities/plant_product_entity.dart';
 import '../bloc/plant_doctor_bloc.dart';
 import '../bloc/plant_doctor_event.dart';
 import '../bloc/plant_doctor_state.dart';
-
 
 class PlantDoctorPage extends StatelessWidget {
   const PlantDoctorPage({super.key});
@@ -24,10 +25,9 @@ class PlantDoctorPage extends StatelessWidget {
     return const _PlantDoctorView();
   }
 }
- 
+
 class _PlantDoctorView extends StatelessWidget {
   const _PlantDoctorView();
-
 
   // ==========================================
   // LANGUAGE OPTIONS
@@ -51,63 +51,68 @@ class _PlantDoctorView extends StatelessWidget {
           color: context.onPrimaryColor,
         ),
 
-      
         title: 'Plant AI Doctor',
 
         // showBackButton: true,
       ),
 
       body: BlocConsumer<PlantDoctorBloc, PlantDoctorState>(
-         listenWhen: (previous, current) {
-    return previous.status != current.status ||
-        previous.imagePath != current.imagePath;
-  },
+        listenWhen: (previous, current) {
+          return previous.selectedType != current.selectedType ||
+              previous.langType != current.langType ||
+              previous.cropDiseaseResponse != current.cropDiseaseResponse ||
+              previous.status != current.status ||
+              previous.imagePath != current.imagePath;
+        },
 
-  listener: (context, state) {
+        listener: (context, state) {
+          // ==============================================
+          // AUTOMATIC AI ANALYSIS AFTER IMAGE SELECTION
+          // ==============================================
 
-    // ==============================================
-    // AUTOMATIC AI ANALYSIS AFTER IMAGE SELECTION
-    // ==============================================
+          if (state.status == PlantDoctorStatus.imageSelected &&
+              state.imagePath.trim().isNotEmpty) {
+            debugPrint('========== PLANT AI ==========');
+            debugPrint('Image selected successfully');
+            debugPrint('Starting app-side AI analysis');
+            debugPrint('==============================');
 
-    if (state.status == PlantDoctorStatus.imageSelected &&
-        state.imagePath.trim().isNotEmpty) {
+            _submitAnalysis(context);
 
-      debugPrint('========== PLANT AI ==========');
-      debugPrint('Image selected successfully');
-      debugPrint('Starting app-side AI analysis');
-      debugPrint('==============================');
+            return;
+          }
 
-      _submitAnalysis(context);
+          // ==============================================
+          // ERROR MESSAGE
+          // ==============================================
 
-      return;
-    }
+          if (state.status == PlantDoctorStatus.failure &&
+              state.errorMessage.isNotEmpty) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: context.appColors.error,
+                  content: Text(state.errorMessage),
+                ),
+              );
+          }
 
-    // ==============================================
-    // ERROR MESSAGE
-    // ==============================================
+          // ==============================================
+          // SUCCESS
+          // ==============================================
 
-    if (state.status == PlantDoctorStatus.failure &&
-        state.errorMessage.isNotEmpty) {
-
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: context.appColors.error,
-            content: Text(state.errorMessage),
-          ),
-        );
-    }
-
-    // ==============================================
-    // SUCCESS
-    // ==============================================
-
-    if (state.status == PlantDoctorStatus.success) {
-      debugPrint('Plant AI analysis completed');
-    }
-  },
+          if (state.status == PlantDoctorStatus.success) {
+            for (final code
+                in state.cropDiseaseResponse?.result?.mappingCodes ??
+                    <String>[]) {
+              context.read<PlantDoctorBloc>().add(
+                GetSuggestedProductsEvent(code),
+              );
+            }
+          }
+        },
 
         builder: (context, state) {
           final disease = state.cropDiseaseResponse?.result;
@@ -158,6 +163,9 @@ class _PlantDoctorView extends StatelessWidget {
                               _buildProductsCard(context, state.products),
                             ],
 
+                            if (state.status == PlantDoctorStatus.success &&
+                                disease != null)
+                              _buildSuggestedProducts(context, state),
                             // =================================
                             // ERROR AND RETRY
                             // =================================
@@ -179,12 +187,7 @@ class _PlantDoctorView extends StatelessWidget {
               // =================================
               // if (isLoading) Positioned.fill(child: _buildLoadingOverlay(context)),
               if (isLoading)
-  Positioned.fill(
-    child: _buildLoadingOverlay(
-      context,
-      state,
-    ),
-  ),
+                Positioned.fill(child: _buildLoadingOverlay(context, state)),
             ],
           );
         },
@@ -196,6 +199,123 @@ class _PlantDoctorView extends StatelessWidget {
   // LANGUAGE SELECTION
   // =============================================================
 
+  Widget _buildSuggestedProducts(BuildContext context, PlantDoctorState state) {
+    final codes =
+        state.cropDiseaseResponse?.result?.mappingCodes ?? const <String>[];
+    final products = <DiseaseProductEntity>[];
+    final seen = <String>{};
+    for (final code in codes) {
+      final response = state.suggestedProductsByCode[code];
+      for (final product
+          in response?.result?.products ?? const <DiseaseProductEntity>[]) {
+        final key = product.productId.isNotEmpty
+            ? product.productId
+            : '${product.productName}|${product.packingWithUnit}';
+        if (seen.add(key)) products.add(product);
+      }
+    }
+    if (products.isEmpty) return const SizedBox.shrink();
+    final language = state.langType;
+    return Padding(
+      padding: EdgeInsets.only(top: 18.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: context.primaryColor.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Icon(Icons.inventory_2_outlined,
+                    color: context.primaryColor, size: 20.sp),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                child: Text(
+                  _localizedText(language, english: 'Suggested products',
+                      marathi: 'सुचवलेली उत्पादने', hindi: 'सुझाए गए उत्पाद'),
+                  style: AppTextStyles.body.copyWith(
+                    fontSize: 16.sp, fontWeight: FontWeight.w700,
+                    color: context.cardTextColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          SizedBox(
+            height: 180.h,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: products.length,
+              separatorBuilder: (_, _) => SizedBox(width: 12.w),
+              itemBuilder: (context, index) {
+                final product = products[index];
+                final imagePath = product.productImg.trim();
+                final placeholder = Center(
+                  child: Icon(Icons.spa_outlined,
+                      size: 38.sp, color: context.primaryColor.withValues(alpha: .45)),
+                );
+                return Container(
+                  width: 168.w,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: context.cardBackgroundColor,
+                    borderRadius: BorderRadius.circular(18.r),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18.r),
+                    border: Border.all(color: context.borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        height: 110.h,
+                        padding: EdgeInsets.all(12.w),
+                        color: context.appTheme.inputBackground,
+                        child: imagePath.isEmpty
+                            ? placeholder
+                            : Image.network(
+                                '${ApiClient.imageBaseUrl}products/$imagePath',
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => placeholder,
+                                loadingBuilder: (context, child, progress) =>
+                                    progress == null ? child : placeholder,
+                              ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 10.h),
+                          child: Center(
+                            child: Text(
+                              product.productName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.body.copyWith(
+                                fontSize: 13.sp,
+                                height: 1.25,
+                                fontWeight: FontWeight.w700,
+                                color: context.cardTextColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   Widget _buildControls(BuildContext context, PlantDoctorState state) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
@@ -205,19 +325,28 @@ class _PlantDoctorView extends StatelessWidget {
           Expanded(child: _buildLanguageDropdown(context, state)),
           IconButton(
             tooltip: 'Gallery',
-            icon: Icon(Icons.photo_library_outlined, color: context.primaryColor),
-            onPressed: () => context.read<PlantDoctorBloc>().add(const PickPlantFromGalleryEvent()),
+            icon: Icon(
+              Icons.photo_library_outlined,
+              color: context.primaryColor,
+            ),
+            onPressed: () => context.read<PlantDoctorBloc>().add(
+              const PickPlantFromGalleryEvent(),
+            ),
           ),
           IconButton(
             tooltip: 'Camera',
             icon: Icon(Icons.camera_alt_outlined, color: context.primaryColor),
-            onPressed: () => context.read<PlantDoctorBloc>().add(const CapturePlantImageEvent()),
+            onPressed: () => context.read<PlantDoctorBloc>().add(
+              const CapturePlantImageEvent(),
+            ),
           ),
           IconButton(
             tooltip: 'Share analysis',
             icon: const Icon(Icons.share_outlined),
             color: context.primaryColor,
-            onPressed: state.hasResult ? () => _shareAnalysis(context, state) : null,
+            onPressed: state.hasResult
+                ? () => _shareAnalysis(context, state)
+                : null,
           ),
         ],
       ),
@@ -250,7 +379,11 @@ class _PlantDoctorView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
 
         children: [
-          Icon(Icons.translate_rounded, size: 17.sp, color: context.primaryColor),
+          Icon(
+            Icons.translate_rounded,
+            size: 17.sp,
+            color: context.primaryColor,
+          ),
 
           SizedBox(width: 6.w),
 
@@ -431,7 +564,7 @@ class _PlantDoctorView extends StatelessWidget {
   Widget _buildEmptyState(BuildContext context) {
     return Container(
       width: double.infinity,
-      height: 260.h,
+      constraints: BoxConstraints(minHeight: 260.h),
 
       padding: EdgeInsets.all(20.w),
 
@@ -444,6 +577,7 @@ class _PlantDoctorView extends StatelessWidget {
       ),
 
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
 
         children: [
@@ -575,7 +709,9 @@ class _PlantDoctorView extends StatelessWidget {
 
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
 
-                    color: isSelected ? context.onPrimaryColor : context.secondaryTextColor,
+                    color: isSelected
+                        ? context.onPrimaryColor
+                        : context.secondaryTextColor,
                   ),
                 ),
               ),
@@ -631,45 +767,36 @@ class _PlantDoctorView extends StatelessWidget {
   //   );
   // }
 
+  void _submitAnalysis(BuildContext context) {
+    FocusScope.of(context).unfocus();
 
-void _submitAnalysis(BuildContext context) {
-  FocusScope.of(context).unfocus();
+    final bloc = context.read<PlantDoctorBloc>();
+    final state = bloc.state;
 
-  final bloc = context.read<PlantDoctorBloc>();
-  final state = bloc.state;
+    if (state.status == PlantDoctorStatus.loading) {
+      debugPrint('AI analysis already running');
+      return;
+    }
 
-  if (state.status == PlantDoctorStatus.loading) {
-    debugPrint('AI analysis already running');
-    return;
+    if (state.imagePath.trim().isEmpty) {
+      _showMessage(context, 'Please select plant image');
+      return;
+    }
+
+    if (state.langType.trim().isEmpty) {
+      _showMessage(context, 'Please select language');
+      return;
+    }
+
+    debugPrint('========== START AI ANALYSIS ==========');
+    debugPrint('Crop: ${state.cropName}');
+    debugPrint('Language: ${state.langType}');
+    debugPrint('Type: ${state.selectedType.name}');
+    debugPrint('Calling GetPlantAiConfigEvent');
+    debugPrint('=======================================');
+
+    bloc.add(const GetPlantAiConfigEvent());
   }
-
-  if (state.imagePath.trim().isEmpty) {
-    _showMessage(
-      context,
-      'Please select plant image',
-    );
-    return;
-  }
-
-  if (state.langType.trim().isEmpty) {
-    _showMessage(
-      context,
-      'Please select language',
-    );
-    return;
-  }
-
-  debugPrint('========== START AI ANALYSIS ==========');
-  debugPrint('Crop: ${state.cropName}');
-  debugPrint('Language: ${state.langType}');
-  debugPrint('Type: ${state.selectedType.name}');
-  debugPrint('Calling GetPlantAiConfigEvent');
-  debugPrint('=======================================');
-
-  bloc.add(
-    const GetPlantAiConfigEvent(),
-  );
-}
   // =============================================================
   // NEW STRUCTURED RESULT CARD
   // =============================================================
@@ -745,7 +872,11 @@ void _submitAnalysis(BuildContext context) {
                   _shareAnalysis(context, state);
                 },
 
-                icon: Icon(Icons.share_outlined, color: context.primaryColor, size: 22.sp),
+                icon: Icon(
+                  Icons.share_outlined,
+                  color: context.primaryColor,
+                  size: 22.sp,
+                ),
               ),
             ],
           ),
@@ -760,98 +891,103 @@ void _submitAnalysis(BuildContext context) {
           // CROP NAME
           // ========================================
           if (disease.cropName.isNotEmpty || state.cropName.isNotEmpty) ...[
-          Text(
-            _localizedText(
-              language,
-              english: 'Crop Name',
-              marathi: 'पिकाचे नाव',
-              hindi: 'फसल का नाम',
+            Text(
+              _localizedText(
+                language,
+                english: 'Crop Name',
+                marathi: 'पिकाचे नाव',
+                hindi: 'फसल का नाम',
+              ),
+
+              style: AppTextStyles.body.copyWith(
+                fontSize: 11.sp,
+                color: context.secondaryTextColor,
+              ),
             ),
 
-            style: AppTextStyles.body.copyWith(fontSize: 11.sp, color: context.secondaryTextColor),
-          ),
+            SizedBox(height: 5.h),
 
-          SizedBox(height: 5.h),
+            Text(
+              disease.cropName.isNotEmpty ? disease.cropName : state.cropName,
 
-          Text(
-            disease.cropName.isNotEmpty ? disease.cropName : state.cropName,
-
-            style: AppTextStyles.body.copyWith(
-              fontSize: 23.sp,
-              fontWeight: FontWeight.w800,
-              color: context.primaryColor,
+              style: AppTextStyles.body.copyWith(
+                fontSize: 23.sp,
+                fontWeight: FontWeight.w800,
+                color: context.primaryColor,
+              ),
             ),
-          ),
 
-          SizedBox(height: 8.h),
-
+            SizedBox(height: 8.h),
           ],
 
           // ========================================
           // DETECTED STATUS
           // ========================================
-          if (disease.type.toLowerCase() == 'disease')
-          _buildDetectionCard(
+          if (disease.type.toLowerCase() == 'disease' &&
+              disease.assessmentStatus != 'inconclusive')
+            _buildDetectionCard(
               context: context,
-            detected: disease.detected,
-            name: disease.name,
-            type: disease.type.isNotEmpty
-                ? disease.type
-                : state.selectedType.name,
-            language: language,
-          ),
+              detected: disease.detected,
+              name: disease.name,
+              type: disease.type.isNotEmpty
+                  ? disease.type
+                  : state.selectedType.name,
+              language: language,
+            ),
 
           SizedBox(height: 8.h),
 
           // ========================================
           // CONFIDENCE
           // ========================================
-          if (disease.confidence > 0) Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          if (disease.confidence > 0)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
-            children: [
-              Text(
-                _localizedText(
-                  language,
-                  english: 'AI Confidence',
-                  marathi: 'AI विश्वास पातळी',
-                  hindi: 'AI विश्वास स्तर',
+              children: [
+                Text(
+                  _localizedText(
+                    language,
+                    english: 'AI Confidence',
+                    marathi: 'AI विश्वास पातळी',
+                    hindi: 'AI विश्वास स्तर',
+                  ),
+
+                  style: AppTextStyles.body.copyWith(
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w600,
+                    color: context.cardTextColor,
+                  ),
                 ),
 
-                style: AppTextStyles.body.copyWith(
-                  fontSize: 12.sp,
-                  fontWeight: FontWeight.w600,
-                  color: context.cardTextColor,
-                ),
-              ),
+                Text(
+                  '$confidence%',
 
-              Text(
-                '$confidence%',
-
-                style: AppTextStyles.body.copyWith(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w800,
-                  color: context.primaryColor,
+                  style: AppTextStyles.body.copyWith(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w800,
+                    color: context.primaryColor,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
 
           SizedBox(height: 8.h),
 
-          if (disease.confidence > 0) ClipRRect(
-            borderRadius: BorderRadius.circular(12.r),
+          if (disease.confidence > 0)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12.r),
 
-            child: LinearProgressIndicator(
-              minHeight: 9.h,
+              child: LinearProgressIndicator(
+                minHeight: 9.h,
 
-              value: confidence / 100,
+                value: confidence / 100,
 
-              color: context.primaryColor,
+                color: context.primaryColor,
 
-              backgroundColor: context.appTheme.inputBackground,
+                backgroundColor: context.appTheme.inputBackground,
+              ),
             ),
-          ),
 
           SizedBox(height: 8.h),
 
@@ -931,29 +1067,52 @@ void _submitAnalysis(BuildContext context) {
           // ========================================
           // SYMPTOMS
           // ========================================
-          if (disease.symptoms.isNotEmpty && disease.type.toLowerCase() == 'growth')
+          if (disease.symptoms.isNotEmpty &&
+              disease.type.toLowerCase() == 'growth')
             Table(
               border: TableBorder.all(color: context.primaryColor),
               children: [
-                TableRow(children: [Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(_localizedText(language, english: 'Growth nutrients', marathi: 'वाढीसाठी पोषक घटक', hindi: 'वृद्धि के लिए पोषक तत्व')),
-                )]),
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        _localizedText(
+                          language,
+                          english: 'Growth nutrients',
+                          marathi: 'वाढीसाठी पोषक घटक',
+                          hindi: 'वृद्धि के लिए पोषक तत्व',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 for (final nutrient in disease.symptoms)
-                  TableRow(children: [Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(nutrient),
-                  )]),
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(nutrient),
+                      ),
+                    ],
+                  ),
               ],
             ),
-          if (disease.symptoms.isNotEmpty && disease.type.toLowerCase() != 'growth')
+          if (disease.symptoms.isNotEmpty &&
+              disease.type.toLowerCase() != 'growth')
             _buildListSection(
               context: context,
               title: _localizedText(
                 language,
-                english: disease.type.toLowerCase() == 'growth' ? 'Growth nutrients' : 'Possible nutrient deficiencies',
-                marathi: disease.type.toLowerCase() == 'growth' ? 'वाढीसाठी पोषक घटक' : 'संभाव्य पोषक घटकांची कमतरता',
-                hindi: disease.type.toLowerCase() == 'growth' ? 'वृद्धि के लिए पोषक तत्व' : 'संभावित पोषक तत्वों की कमी',
+                english: disease.type.toLowerCase() == 'growth'
+                    ? 'Growth nutrients'
+                    : 'Possible nutrient deficiencies',
+                marathi: disease.type.toLowerCase() == 'growth'
+                    ? 'वाढीसाठी पोषक घटक'
+                    : 'संभाव्य पोषक घटकांची कमतरता',
+                hindi: disease.type.toLowerCase() == 'growth'
+                    ? 'वृद्धि के लिए पोषक तत्व'
+                    : 'संभावित पोषक तत्वों की कमी',
               ),
 
               items: disease.symptoms,
@@ -1065,7 +1224,9 @@ void _submitAnalysis(BuildContext context) {
   }) {
     final isDisease = type.toLowerCase() == 'disease';
 
-    final color = detected && isDisease ? context.appError : context.primaryColor;
+    final color = detected && isDisease
+        ? context.appError
+        : context.primaryColor;
 
     final title = isDisease
         ? detected
@@ -1447,15 +1608,18 @@ void _submitAnalysis(BuildContext context) {
       '${_localizedText(language, english: 'Crop', marathi: 'पीक', hindi: 'फसल')}: ${disease.cropName}',
     );
 
-    if (disease.name.isNotEmpty) buffer.writeln(
-      '${_localizedText(language, english: 'Finding', marathi: 'निष्कर्ष', hindi: 'निष्कर्ष')}: ${disease.name}',
-    );
+    if (disease.name.isNotEmpty)
+      buffer.writeln(
+        '${_localizedText(language, english: 'Finding', marathi: 'निष्कर्ष', hindi: 'निष्कर्ष')}: ${disease.name}',
+      );
 
     buffer.writeln('Type: ${disease.type}');
 
-    if (disease.confidence > 0) buffer.writeln('AI Confidence: ${disease.confidence}%');
+    if (disease.confidence > 0)
+      buffer.writeln('AI Confidence: ${disease.confidence}%');
 
-    if (disease.severity.isNotEmpty) buffer.writeln('Severity: ${_severityLabel(disease.severity, language)}');
+    if (disease.severity.isNotEmpty)
+      buffer.writeln('Severity: ${_severityLabel(disease.severity, language)}');
 
     buffer.writeln();
 
@@ -1467,9 +1631,15 @@ void _submitAnalysis(BuildContext context) {
       buffer.writeln(
         _localizedText(
           language,
-          english: disease.type.toLowerCase() == 'growth' ? 'Growth nutrients' : 'Possible nutrient deficiencies',
-          marathi: disease.type.toLowerCase() == 'growth' ? 'वाढीसाठी पोषक घटक' : 'संभाव्य पोषक घटकांची कमतरता',
-          hindi: disease.type.toLowerCase() == 'growth' ? 'वृद्धि के लिए पोषक तत्व' : 'संभावित पोषक तत्वों की कमी',
+          english: disease.type.toLowerCase() == 'growth'
+              ? 'Growth nutrients'
+              : 'Possible nutrient deficiencies',
+          marathi: disease.type.toLowerCase() == 'growth'
+              ? 'वाढीसाठी पोषक घटक'
+              : 'संभाव्य पोषक घटकांची कमतरता',
+          hindi: disease.type.toLowerCase() == 'growth'
+              ? 'वृद्धि के लिए पोषक तत्व'
+              : 'संभावित पोषक तत्वों की कमी',
         ),
       );
 
@@ -1589,7 +1759,10 @@ void _submitAnalysis(BuildContext context) {
   // RECOMMENDED PRODUCTS
   // =============================================================
 
-  Widget _buildProductsCard(BuildContext context, List<PlantProductEntity> products) {
+  Widget _buildProductsCard(
+    BuildContext context,
+    List<PlantProductEntity> products,
+  ) {
     return Container(
       width: double.infinity,
 
@@ -1681,7 +1854,10 @@ void _submitAnalysis(BuildContext context) {
 
                       overflow: TextOverflow.ellipsis,
 
-                      style: AppTextStyles.body.copyWith(fontSize: 10.sp, color: context.secondaryTextColor),
+                      style: AppTextStyles.body.copyWith(
+                        fontSize: 10.sp,
+                        color: context.secondaryTextColor,
+                      ),
                     ),
                   ],
                 ),
@@ -1722,7 +1898,10 @@ void _submitAnalysis(BuildContext context) {
 
             textAlign: TextAlign.center,
 
-            style: AppTextStyles.body.copyWith(fontSize: 12.sp, color: context.cardTextColor),
+            style: AppTextStyles.body.copyWith(
+              fontSize: 12.sp,
+              color: context.cardTextColor,
+            ),
           ),
 
           SizedBox(height: 10.h),
@@ -1745,86 +1924,80 @@ void _submitAnalysis(BuildContext context) {
   // LOADING OVERLAY
   // =============================================================
 
-Widget _buildLoadingOverlay(
-  BuildContext context,
-  PlantDoctorState state,
-) {
-  return AbsorbPointer(
-    absorbing: true,
-
-    child: Container(
-      color: Colors.black.withValues(alpha: 0.35),
-
-      alignment: Alignment.center,
+  Widget _buildLoadingOverlay(BuildContext context, PlantDoctorState state) {
+    return AbsorbPointer(
+      absorbing: true,
 
       child: Container(
-        width: 240.w,
+        color: Colors.black.withValues(alpha: 0.35),
 
-        padding: EdgeInsets.symmetric(
-          horizontal: 22.w,
-          vertical: 26.h,
-        ),
+        alignment: Alignment.center,
 
-        decoration: BoxDecoration(
-          color: context.cardBackgroundColor,
+        child: Container(
+          width: 240.w,
 
-          borderRadius: BorderRadius.circular(22.r),
-        ),
+          padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 26.h),
 
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+          decoration: BoxDecoration(
+            color: context.cardBackgroundColor,
 
-          children: [
-            SizedBox(
-              width: 50.w,
-              height: 50.w,
+            borderRadius: BorderRadius.circular(22.r),
+          ),
 
-              child: CircularProgressIndicator(
-                color: context.primaryColor,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
 
-                strokeWidth: 3,
+            children: [
+              SizedBox(
+                width: 50.w,
+                height: 50.w,
+
+                child: CircularProgressIndicator(
+                  color: context.primaryColor,
+
+                  strokeWidth: 3,
+                ),
               ),
-            ),
 
-            SizedBox(height: 18.h),
+              SizedBox(height: 18.h),
 
-            Text(
-              state.loadingMessage.isNotEmpty
-                  ? state.loadingMessage
-                  : 'Analyzing Plant...',
+              Text(
+                state.loadingMessage.isNotEmpty
+                    ? state.loadingMessage
+                    : 'Analyzing Plant...',
 
-              textAlign: TextAlign.center,
+                textAlign: TextAlign.center,
 
-              style: AppTextStyles.body.copyWith(
-                fontSize: 15.sp,
+                style: AppTextStyles.body.copyWith(
+                  fontSize: 15.sp,
 
-                fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w700,
 
-                color: context.primaryColor,
+                  color: context.primaryColor,
+                ),
               ),
-            ),
 
-            SizedBox(height: 8.h),
+              SizedBox(height: 8.h),
 
-            Text(
-              'AI is examining your plant image',
+              Text(
+                'AI is examining your plant image',
 
-              textAlign: TextAlign.center,
+                textAlign: TextAlign.center,
 
-              style: AppTextStyles.body.copyWith(
-                fontSize: 11.sp,
+                style: AppTextStyles.body.copyWith(
+                  fontSize: 11.sp,
 
-                color: context.secondaryTextColor,
+                  color: context.secondaryTextColor,
 
-                height: 1.5,
+                  height: 1.5,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   // Widget _buildLoadingOverlay(BuildContext context) {
   //   return AbsorbPointer(
