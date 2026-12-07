@@ -120,20 +120,6 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
   // FORMAT DATE
   // =================================================
 
-  String _formatDate(String date) {
-    if (date.isEmpty || date.startsWith('0000-00-00')) {
-      return '-';
-    }
-
-    final parsedDate = DateTime.tryParse(date);
-
-    if (parsedDate == null) {
-      return date;
-    }
-
-    return DateFormat('dd/MM/yyyy').format(parsedDate);
-  }
-
   // =================================================
   // FORMAT SCORE
   // =================================================
@@ -337,7 +323,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
         children: [
           // QUIZ SUMMARY
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8),
 
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,25 +350,25 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                           const SizedBox(height: 5),
 
                           // QUIZ DATE
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_month_outlined,
-                                size: 14,
-                                color: colors.onSurfaceVariant,
-                              ),
+                          // Row(
+                          //   children: [
+                          //     Icon(
+                          //       Icons.calendar_month_outlined,
+                          //       size: 14,
+                          //       color: colors.onSurfaceVariant,
+                          //     ),
 
-                              const SizedBox(width: 5),
+                          //     const SizedBox(width: 5),
 
-                              Text(
-                                _formatDate(quiz.createdDate),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                          //     Text(
+                          //       _formatDate(quiz.createdDate),
+                          //       style: TextStyle(
+                          //         fontSize: 11,
+                          //         color: colors.onSurfaceVariant,
+                          //       ),
+                          //     ),
+                          //   ],
+                          // ),
                         ],
                       ),
                     ),
@@ -395,7 +381,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                         Text(
                           '${_formatScore(quiz.score)}%',
                           style: TextStyle(
-                            fontSize: 24,
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
                             color: scoreColor,
                           ),
@@ -413,7 +399,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                   ],
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
 
                 // QUESTION STATISTICS
                 Row(
@@ -421,7 +407,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                     // TOTAL QUESTIONS
                     Expanded(
                       child: _buildStatCard(
-                        title: 'Total Questions',
+                        title: 'Total',
                         value: quiz.totalQuestions.toString(),
                         color: colors.primary,
                         icon: Icons.quiz_outlined,
@@ -454,7 +440,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                   ],
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
 
                 // SCORE PROGRESS BAR
                 ClipRRect(
@@ -462,7 +448,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
 
                   child: LinearProgressIndicator(
                     value: progress,
-                    minHeight: 6,
+                    minHeight: 4,
 
                     backgroundColor: colors.outlineVariant.withOpacity(0.5),
 
@@ -476,7 +462,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
           Divider(height: 1, color: colors.outlineVariant),
 
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -488,7 +474,7 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
                     color: colors.primary,
                   ),
                 ),
-                SizedBox(height: 10),
+                const SizedBox(height: 6),
                 if (quiz.answers.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(12),
@@ -519,45 +505,34 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
     required IconData icon,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
-
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: color.withOpacity(0.07),
         borderRadius: BorderRadius.circular(8),
       ),
-
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 18, color: color),
-
-          const SizedBox(height: 4),
-
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-
-          const SizedBox(height: 3),
-
-          Text(
-            title,
-            textAlign: TextAlign.center,
-
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: color,
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              '$value $title',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
             ),
           ),
         ],
       ),
     );
   }
-
   // =================================================
   // QUESTION AND SELECTED ANSWER CARD
   // =================================================
@@ -616,68 +591,69 @@ class _QuizAnswerListViewState extends State<_QuizAnswerListView> {
 
           const SizedBox(height: 10),
 
-          // SELECTED ANSWER
-          Row(
+          _buildAnswerRow(
+            context,
+            label: answer.isCorrect
+                ? 'Your answer · Correct'
+                : 'Your answer · Incorrect',
+            value: answer.answer,
+            color: answerColor,
+            icon: answer.isCorrect
+                ? Icons.check_circle_rounded
+                : Icons.cancel_rounded,
+          ),
+          if (!answer.isCorrect) ...[
+            const SizedBox(height: 10),
+            _buildAnswerRow(
+              context,
+              label: 'Correct answer',
+              value: answer.correctAnswer,
+              color: Colors.green.shade700,
+              icon: Icons.check_circle_rounded,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnswerRow(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // CORRECT OR WRONG ICON
-              Icon(
-                answer.isCorrect
-                    ? Icons.check_circle_rounded
-                    : Icons.cancel_rounded,
-
-                size: 20,
-                color: answerColor,
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
-
-              const SizedBox(width: 8),
-
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-                    Text(
-                      'Your Answer',
-
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-
-                    const SizedBox(height: 3),
-
-                    // ANSWER TEXT
-                    Text(
-                      answer.answer,
-
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: answerColor,
-                      ),
-                    ),
-
-                    const SizedBox(height: 5),
-
-                    // ANSWER STATUS
-                    Text(
-                      answer.isCorrect ? 'Correct Answer' : 'Wrong Answer',
-
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: answerColor,
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 3),
+              Text(
+                value.isEmpty ? 'Not available' : value,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

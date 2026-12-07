@@ -32,6 +32,7 @@ import 'package:solufine/features/leave/presentation/bloc/top_ten_dealer_bloc.da
 import 'package:solufine/features/marketing/complaint_form/presentation/bloc/complaint_bloc.dart';
 import 'package:solufine/features/orderhistory/presentation/bloc/order_history_bloc.dart';
 import 'package:solufine/features/place_order/presentation/bloc/place_order_bloc.dart';
+import 'package:solufine/features/plant_doctor/presentation/bloc/plant_doctor_bloc.dart';
 import 'package:solufine/features/products/presentation/bloc/product_bloc.dart';
 import 'package:solufine/features/reports/presentation/bloc/employee_activity_bloc.dart';
 import 'package:solufine/features/reports/presentation/bloc/not_visited_dealer_bloc.dart';
@@ -106,6 +107,10 @@ class _MyAppState extends State<MyApp> {
 
         BlocProvider<DealerTargetBloc>(
           create: (_) => sl<DealerTargetBloc>(),
+        ),
+
+        BlocProvider<PlantDoctorBloc>(
+          create: (_) => sl<PlantDoctorBloc>(),
         ),
 
         // =====================================================
