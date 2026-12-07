@@ -13,6 +13,8 @@ class CropDiseaseModel extends CropDiseaseEntity {
     required super.prevention,
     required super.type,
     required super.language,
+    super.assessmentStatus,
+    super.mappingCodes,
   });
 
   factory CropDiseaseModel.fromJson(
@@ -45,6 +47,8 @@ class CropDiseaseModel extends CropDiseaseEntity {
       type: json['type']?.toString() ?? '',
 
       language: json['language']?.toString() ?? '',
+      assessmentStatus: json['assessment_status']?.toString() ?? '',
+      mappingCodes: _parseStringList(json['mapping_codes']),
     );
   }
 
@@ -72,6 +76,8 @@ class CropDiseaseModel extends CropDiseaseEntity {
       'prevention': prevention,
       'type': type,
       'language': language,
+      'assessment_status': assessmentStatus,
+      'mapping_codes': mappingCodes,
     };
   }
 }

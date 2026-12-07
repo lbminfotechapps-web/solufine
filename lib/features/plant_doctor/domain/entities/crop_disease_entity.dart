@@ -12,6 +12,8 @@ class CropDiseaseEntity extends Equatable {
   final List<String> prevention;
   final String type;
   final String language;
+  final String assessmentStatus;
+  final List<String> mappingCodes;
 
   const CropDiseaseEntity({
     required this.cropName,
@@ -25,6 +27,8 @@ class CropDiseaseEntity extends Equatable {
     required this.prevention,
     required this.type,
     required this.language,
+    this.assessmentStatus = '',
+    this.mappingCodes = const [],
   });
 
   @override
@@ -40,6 +44,8 @@ class CropDiseaseEntity extends Equatable {
     prevention,
     type,
     language,
+    assessmentStatus,
+    mappingCodes,
   ];
 }
 

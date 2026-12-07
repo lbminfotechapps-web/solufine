@@ -767,22 +767,22 @@ class _HomeState extends State<Home> {
             child: Column(
               children: [
                 SizedBox(height: 12.h),
-                                ElevatedButton.icon(
-                  icon: const Icon(Icons.mic_rounded),
+                //                 ElevatedButton.icon(
+                //   icon: const Icon(Icons.mic_rounded),
 
-                  label: const Text('Test Voice Assistant'),
+                //   label: const Text('Test Voice Assistant'),
 
-                  onPressed: () {
-                    Navigator.push(
-                      context,
+                //   onPressed: () {
+                //     Navigator.push(
+                //       context,
 
-                      MaterialPageRoute(
-                        builder: (_) =>PlantDoctorPage(),
-                            // const VoiceProviderTestPage(),
-                      ),
-                    );
-                  },
-                ),
+                //       MaterialPageRoute(
+                //         builder: (_) =>PlantDoctorPage(),
+                //             // const VoiceProviderTestPage(),
+                //       ),
+                //     );
+                //   },
+                // ),
                 if (_userId == null)
                   const Padding(
                     padding: EdgeInsets.all(30),

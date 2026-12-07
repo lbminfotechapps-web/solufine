@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:solufine/core/api_constant/api_client.dart';
 import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/features/plant_doctor/data/models/crop_disease_model.dart';
+import 'package:solufine/features/plant_doctor/data/models/disease_product_response_model.dart';
 import 'package:solufine/features/plant_doctor/data/models/plant_ai_config_model.dart';
 
 import '../../domain/entities/plant_analysis_type.dart';
@@ -18,6 +19,10 @@ abstract class PlantAiRemoteDataSource {
   });
 
   Future<PlantAiConfigResponseModel> analyzePlantAppSide();
+
+  Future<DiseaseProductResponseModel> suggestedProducts({
+    required String diseaseId,
+  });
 }
 
 class PlantAiRemoteDataSourceImpl implements PlantAiRemoteDataSource {
@@ -124,6 +129,54 @@ class PlantAiRemoteDataSourceImpl implements PlantAiRemoteDataSource {
     debugPrint('Model: ${responseModel.result!.model}');
     debugPrint('Max Tokens: ${responseModel.result!.maxOutputTokens}');
     debugPrint('=====================================');
+
+    return responseModel;
+  }
+
+  @override
+  Future<DiseaseProductResponseModel> suggestedProducts({
+    required String diseaseId,
+  }) async {
+    final response = await dioClient.client.post(
+      ApiClient.getdiseaseproducts,
+      data: Dio.FormData.fromMap({'mapping_code': diseaseId}),
+    );
+
+    print('========== SUGGESTED PRODUCTS API ==========');
+    print('Disease ID: $diseaseId');
+
+    print('Status Code: ${response.statusCode}');
+    print('Response: ${response.data}');
+    print('========================================');
+
+    dynamic responseData = response.data;
+
+    // Decode response if API returns a JSON string.
+    if (responseData is String) {
+      responseData = jsonDecode(responseData);
+    }
+
+    // Validate response structure.
+    if (responseData is! Map<String, dynamic>) {
+      throw Exception('Invalid plant analysis response');
+    }
+
+    // Convert complete response into model.
+    final responseModel = DiseaseProductResponseModel.fromJson(responseData);
+
+    // Validate API status.
+    if (!responseModel.status) {
+      throw Exception(
+        responseModel.message.isNotEmpty
+            ? responseModel.message
+            : 'Unable to fetch suggested products',
+      );
+    }
+
+    // Validate result.
+    if (responseModel.result == null) {
+      throw Exception('Suggested products result not found');
+    }
 
     return responseModel;
   }
