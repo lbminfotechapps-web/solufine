@@ -69,81 +69,9 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
 
   String? punchStatus;
 
-  Future<void> _onGetPunchStatus(
-    PunchStatEvent event,
-    Emitter<QuickAccessState> emit,
-  ) async {
-    emit(
-      state.copyWith(
-        quickAccessStatus: QuickAccessStatus.loading,
-        errorMessage: null,
-      ),
-    );
 
-    try {
-      final punchStat = await getPunchStatusUsecase.getPunchStatus(
-        event.userId,
-      );
 
-      punchStatus = punchStat.inOutStatus;
 
-      debugPrint('========================================');
-      debugPrint('PUNCH STATUS API SUCCESS');
-      debugPrint('USER ID: ${event.userId}');
-      debugPrint('PUNCH STATUS: ${punchStat.inOutStatus}');
-      debugPrint('========================================');
-
-      // ============================================================
-      // RESTORE BACKGROUND LOCATION SERVICE
-      // ============================================================
-
-      if (punchStat.inOutStatus == '1') {
-        debugPrint('USER IS CURRENTLY PUNCHED IN');
-
-        final bool isRunning = await BackgroundLocationService.isRunning();
-
-        debugPrint('BACKGROUND SERVICE RUNNING: $isRunning');
-
-        if (!isRunning) {
-          debugPrint('RESTARTING BACKGROUND LOCATION SERVICE...');
-
-          await BackgroundLocationService.start(userId: event.userId);
-
-          debugPrint('BACKGROUND LOCATION SERVICE STARTED');
-        } else {
-          debugPrint('BACKGROUND LOCATION SERVICE ALREADY RUNNING');
-        }
-      } else {
-        debugPrint('USER IS NOT PUNCHED IN');
-        debugPrint('BACKGROUND LOCATION SERVICE NOT STARTED');
-      }
-
-      // ============================================================
-      // UPDATE UI
-      // ============================================================
-
-      emit(
-        state.copyWith(
-          quickAccessStatus: QuickAccessStatus.success,
-          punchStat: punchStat,
-          punchStatus: punchStat.inOutStatus,
-          errorMessage: null,
-        ),
-      );
-    } catch (error) {
-      debugPrint('========================================');
-      debugPrint('PUNCH STATUS ERROR');
-      debugPrint('$error');
-      debugPrint('========================================');
-
-      emit(
-        state.copyWith(
-          quickAccessStatus: QuickAccessStatus.failure,
-          errorMessage: error.toString(),
-        ),
-      );
-    }
-  }
   // Future<void> _onGetPunchStatus(
   //   PunchStatEvent event,
   //   Emitter<QuickAccessState> emit,
@@ -159,7 +87,44 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
   //     final punchStat = await getPunchStatusUsecase.getPunchStatus(
   //       event.userId,
   //     );
+
   //     punchStatus = punchStat.inOutStatus;
+
+  //     debugPrint('========================================');
+  //     debugPrint('PUNCH STATUS API SUCCESS');
+  //     debugPrint('USER ID: ${event.userId}');
+  //     debugPrint('PUNCH STATUS: ${punchStat.inOutStatus}');
+  //     debugPrint('========================================');
+
+  //     // ============================================================
+  //     // RESTORE BACKGROUND LOCATION SERVICE
+  //     // ============================================================
+
+  //     if (punchStat.inOutStatus == '1') {
+  //       debugPrint('USER IS CURRENTLY PUNCHED IN');
+
+  //       final bool isRunning = await BackgroundLocationService.isRunning();
+
+  //       debugPrint('BACKGROUND SERVICE RUNNING: $isRunning');
+
+  //       if (!isRunning) {
+  //         debugPrint('RESTARTING BACKGROUND LOCATION SERVICE...');
+
+  //         await BackgroundLocationService.start(userId: event.userId);
+
+  //         debugPrint('BACKGROUND LOCATION SERVICE STARTED');
+  //       } else {
+  //         debugPrint('BACKGROUND LOCATION SERVICE ALREADY RUNNING');
+  //       }
+  //     } else {
+  //       debugPrint('USER IS NOT PUNCHED IN');
+  //       debugPrint('BACKGROUND LOCATION SERVICE NOT STARTED');
+  //     }
+
+  //     // ============================================================
+  //     // UPDATE UI
+  //     // ============================================================
+
   //     emit(
   //       state.copyWith(
   //         quickAccessStatus: QuickAccessStatus.success,
@@ -169,6 +134,11 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
   //       ),
   //     );
   //   } catch (error) {
+  //     debugPrint('========================================');
+  //     debugPrint('PUNCH STATUS ERROR');
+  //     debugPrint('$error');
+  //     debugPrint('========================================');
+
   //     emit(
   //       state.copyWith(
   //         quickAccessStatus: QuickAccessStatus.failure,
@@ -177,6 +147,229 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
   //     );
   //   }
   // }
+  
+
+
+// ===========================================================================
+// UPDATED: GET PUNCH STATUS - ALL PLATFORM COMPATIBLE
+// ===========================================================================
+
+Future<void> _onGetPunchStatus(
+  PunchStatEvent event,
+  Emitter<QuickAccessState> emit,
+) async {
+
+  // =========================================================================
+  // STEP 1: LOADING
+  // =========================================================================
+
+  emit(
+    state.copyWith(
+      quickAccessStatus: QuickAccessStatus.loading,
+      errorMessage: null,
+    ),
+  );
+
+  try {
+
+    // =======================================================================
+    // STEP 2: CALL PUNCH STATUS API
+    // =======================================================================
+
+    final punchStat =
+        await getPunchStatusUsecase.getPunchStatus(
+          event.userId,
+        );
+
+    if (emit.isDone) return;
+
+    punchStatus = punchStat.inOutStatus;
+
+    debugPrint('========================================');
+    debugPrint('PUNCH STATUS API SUCCESS');
+
+    debugPrint('USER ID: ${event.userId}');
+
+    debugPrint(
+      'PUNCH STATUS: ${punchStat.inOutStatus}',
+    );
+
+    debugPrint('========================================');
+
+    // =======================================================================
+    // STEP 3: UPDATED - UPDATE UI FIRST
+    // =======================================================================
+
+    // IMPORTANT:
+    // The API status must be available to the UI before
+    // performing any background tracking operation.
+
+    emit(
+      state.copyWith(
+
+        quickAccessStatus: QuickAccessStatus.success,
+
+        punchStat: punchStat,
+
+        punchStatus: punchStat.inOutStatus,
+
+        errorMessage: null,
+      ),
+    );
+
+    debugPrint('========================================');
+    debugPrint('PUNCH STATUS UI UPDATED SUCCESSFULLY');
+
+    debugPrint(
+      'CURRENT PUNCH STATUS: ${state.punchStatus}',
+    );
+
+    debugPrint(
+      'CURRENT PUNCH DATA: ${state.punchStat}',
+    );
+
+    debugPrint('========================================');
+
+    // =======================================================================
+    // STEP 4: NEW - CHECK SUPPORTED PLATFORM
+    // =======================================================================
+
+    if (!BackgroundLocationService.isSupported) {
+
+      debugPrint('========================================');
+
+      debugPrint(
+        'BACKGROUND LOCATION SERVICE SKIPPED',
+      );
+
+      debugPrint(
+        'Web / Desktop platform detected',
+      );
+
+      debugPrint(
+        'Punch status already updated successfully',
+      );
+
+      debugPrint('========================================');
+
+      return;
+    }
+
+    // =======================================================================
+    // STEP 5: EXISTING ANDROID / IOS BACKGROUND TRACKING
+    // =======================================================================
+
+    // IMPORTANT:
+    // Separate try-catch so background service errors
+    // cannot change successful API state to failure.
+
+    try {
+
+      if (punchStat.inOutStatus == '1') {
+
+        debugPrint(
+          'USER IS CURRENTLY PUNCHED IN',
+        );
+
+        final bool isRunning =
+            await BackgroundLocationService.isRunning()
+                .timeout(
+                  const Duration(seconds: 10),
+                );
+
+        debugPrint(
+          'BACKGROUND SERVICE RUNNING: $isRunning',
+        );
+
+        if (!isRunning) {
+
+          debugPrint(
+            'RESTARTING BACKGROUND LOCATION SERVICE...',
+          );
+
+          await BackgroundLocationService.start(
+            userId: event.userId,
+          ).timeout(
+            const Duration(seconds: 15),
+          );
+
+          debugPrint(
+            'BACKGROUND LOCATION SERVICE STARTED',
+          );
+
+        } else {
+
+          debugPrint(
+            'BACKGROUND LOCATION SERVICE ALREADY RUNNING',
+          );
+        }
+
+      } else {
+
+        debugPrint(
+          'USER IS NOT PUNCHED IN',
+        );
+
+        debugPrint(
+          'BACKGROUND LOCATION SERVICE NOT STARTED',
+        );
+      }
+
+    } catch (error, stackTrace) {
+
+      // NEW:
+      // Only log service errors.
+      // Do not emit QuickAccessStatus.failure here.
+
+      debugPrint('========================================');
+
+      debugPrint(
+        'BACKGROUND LOCATION SERVICE ERROR',
+      );
+
+      debugPrint('ERROR: $error');
+
+      debugPrint('STACK TRACE: $stackTrace');
+
+      debugPrint(
+        'PUNCH STATUS UI REMAINS SUCCESSFUL',
+      );
+
+      debugPrint('========================================');
+    }
+
+  } catch (error, stackTrace) {
+
+    // =======================================================================
+    // STEP 6: ACTUAL PUNCH STATUS API ERROR
+    // =======================================================================
+
+    debugPrint('========================================');
+
+    debugPrint('PUNCH STATUS API ERROR');
+
+    debugPrint('ERROR: $error');
+
+    debugPrint('STACK TRACE: $stackTrace');
+
+    debugPrint('========================================');
+
+    if (emit.isDone) return;
+
+    emit(
+      state.copyWith(
+
+        quickAccessStatus: QuickAccessStatus.failure,
+
+        errorMessage: error.toString(),
+      ),
+    );
+  }
+}
+
+
+
+
 
   Future<void> _onGetVehicleType(
     VehicleTypeEvent event,
@@ -866,11 +1059,35 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
   //   }
   // }
 
-  Future<void> _onSavePunchInLocation(
-    SavePunchInLocationEvent event,
-    Emitter<QuickAccessState> emit,
-  ) async {
-    try {
+
+
+  // Future<void> _onSavePunchInLocation(
+  //   SavePunchInLocationEvent event,
+  //   Emitter<QuickAccessState> emit,
+  // ) async {
+  //   try {
+
+
+Future<void> _onSavePunchInLocation(
+  SavePunchInLocationEvent event,
+  Emitter<QuickAccessState> emit,
+) async {
+
+  // NEW: Skip native location storage on Web/Desktop.
+
+  if (!BackgroundLocationService.isSupported) {
+
+    debugPrint(
+      'SAVE PUNCH IN LOCATION SKIPPED: '
+      'Unsupported platform',
+    );
+
+    return;
+  }
+
+  try {
+
+
       debugPrint('========================================');
       debugPrint('LOCATION TRACKING');
       debugPrint('Saving Punch In location');
@@ -938,11 +1155,35 @@ class QuickAcessBloc extends Bloc<QuickAccessEvent, QuickAccessState> {
     }
   }
 
+
+
+  // Future<void> _onSaveNextLocation(
+  //   SaveNextLocationEvent event,
+  //   Emitter<QuickAccessState> emit,
+  // ) async {
+  //   try {
+
+
   Future<void> _onSaveNextLocation(
-    SaveNextLocationEvent event,
-    Emitter<QuickAccessState> emit,
-  ) async {
-    try {
+  SaveNextLocationEvent event,
+  Emitter<QuickAccessState> emit,
+) async {
+
+  // NEW: Skip native location storage on Web/Desktop.
+
+  if (!BackgroundLocationService.isSupported) {
+
+    debugPrint(
+      'SAVE NEXT LOCATION SKIPPED: '
+      'Unsupported platform',
+    );
+
+    return;
+  }
+
+  try {
+
+
       debugPrint('========================================');
       debugPrint('NEXT LOCATION TRACKING');
       debugPrint('Saving next location');

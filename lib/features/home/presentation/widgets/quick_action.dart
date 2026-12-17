@@ -47,7 +47,14 @@ class QuickAccessSection extends StatefulWidget {
   final List<MenuEntity> menus;
   final PunchStatEntity? punchStat;
 
-  const QuickAccessSection({super.key, required this.menus, this.punchStat});
+  // NEW
+  final bool useDesktopLayout;
+
+ // const QuickAccessSection({super.key, required this.menus, this.punchStat});
+
+   const QuickAccessSection({super.key, required this.menus, this.punchStat,this.useDesktopLayout = false});
+
+
 
   @override
   State<QuickAccessSection> createState() => _QuickAccessSectionState();
@@ -78,7 +85,8 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     '99',
     '102',
     '103',
-    '109'
+    '109',
+    '104'
   ];
   static const marketingMenuIds = [
     '35',
@@ -1492,7 +1500,13 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
       context.push('/productanalysisreport');
     } else if (menu.menuId == '102') {
       context.push('/quizArticals');
-    } else if (menu.menuId == '103') {
+    } 
+    
+    else if (menu.menuId == '104') {
+      context.push('/fertilizerCalculator');
+    } 
+    
+    else if (menu.menuId == '103') {
   context.push(
     '/quizAnswerList',
     extra: {

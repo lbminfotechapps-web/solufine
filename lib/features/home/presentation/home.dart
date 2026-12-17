@@ -1,4 +1,10 @@
+import 'package:solufine/core/caller_id/caller_id_auto_setup.dart';
+import 'package:solufine/core/caller_id/caller_id_service.dart';
+import 'package:solufine/core/di/fertilizer_di.dart';
 import 'package:solufine/core/voice_form/presentation/pages/voice_provider_test_page.dart';
+
+import 'package:solufine/features/fertilizer_calculator/presentation/fertilizer_bloc.dart';
+import 'package:solufine/features/fertilizer_calculator/presentation/fertilizer_calculator_page.dart';
 import 'package:solufine/features/home/doman/home_entity/monthly_performance_detail_entity.dart';
 import 'package:solufine/features/home/presentation/widgets/employee_month_ranking_dialog.dart';
 import 'package:solufine/features/plant_doctor/presentation/pages/plant_doctor_page.dart';
@@ -53,6 +59,14 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:solufine/features/weather/homeforecastcard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flutter/foundation.dart'; // NEW
+
+// NEW START: DESKTOP LAYOUT IMPORTS
+import 'package:solufine/core/responsive/platform_layout.dart';
+import 'desktop/desktop_home_layout.dart';
+
+// NEW END
+
 class Home extends StatefulWidget {
   const Home({super.key});
 
@@ -61,6 +75,17 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+
+
+  // NEW START
+  bool get _isMobilePlatform =>
+      !kIsWeb &&
+      (
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS
+      );
+  // NEW END
+
   late final AuthProvider _authProvider;
   String _username = 'user';
   String? _userId;
@@ -141,61 +166,217 @@ class _HomeState extends State<Home> {
 
   static String _appName = appName;
   static const String _appSubtitle = 'Agro Company';
-  @override
-  void initState() {
-    super.initState();
 
-    // ============================================================
-    // AUTH LISTENER
-    // ============================================================
 
-    _authProvider = sl<AuthProvider>();
+  // @override
+  // void initState() {
+  //   super.initState();
 
-    _authProvider.addListener(_onAuthChanged);
+  //   // ============================================================
+  //   // AUTH LISTENER
+  //   // ============================================================
 
-    TabRefresh.home.addListener(_onTabRefresh);
+  //   _authProvider = sl<AuthProvider>();
 
-    _loadUserData();
+  //   _authProvider.addListener(_onAuthChanged);
 
-    // ------------------------------------------------------------
-    // DEVELOPER OPTIONS CHECK
-    // ------------------------------------------------------------
+  //   TabRefresh.home.addListener(_onTabRefresh);
+
+  //   _loadUserData();
+
+  //   // ------------------------------------------------------------
+  //   // DEVELOPER OPTIONS CHECK
+  //   // ------------------------------------------------------------
+
+  //   WidgetsBinding.instance.addPostFrameCallback((_) async {
+  //     if (!mounted) return;
+
+  //     final isEnabled =
+  //         await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
+
+  //     if (!mounted) return;
+
+  //     if (isEnabled) {
+  //       await showDeveloperOptionWarning();
+  //     }
+  //   });
+
+  //   // ------------------------------------------------------------
+  //   // APP BAR USER/APP NAME SWITCH
+  //   // ------------------------------------------------------------
+
+  //   _appBarTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+  //     if (!mounted) return;
+
+  //     setState(() {
+  //       _showUserInfo = !_showUserInfo;
+  //     });
+  //   });
+
+  //   // ------------------------------------------------------------
+  //   // LOCATION PERMISSION
+  //   // ------------------------------------------------------------
+
+  //   WidgetsBinding.instance.addPostFrameCallback((_) async {
+  //     if (!mounted) return;
+
+  //     await _checkLocationAndGps();
+  //   });
+  // }
+
+
+
+    // @override
+    // void initState() {
+    //   super.initState();
+
+    //   // ============================================================
+    //   // AUTH LISTENER
+    //   // ============================================================
+
+    //   _authProvider = sl<AuthProvider>();
+
+    //   _authProvider.addListener(_onAuthChanged);
+
+    //   TabRefresh.home.addListener(_onTabRefresh);
+
+    //   _loadUserData();
+
+    //   // ============================================================
+    //   // DEVELOPER OPTIONS CHECK
+    //   // ============================================================
+
+    //   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    //     if (!mounted) return;
+
+    //     // NEW START
+    //     if (kIsWeb ||
+    //         defaultTargetPlatform != TargetPlatform.android) {
+    //       return;
+    //     }
+    //     // NEW END
+
+    //     final isEnabled =
+    //         await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
+
+    //     if (!mounted) return;
+
+    //     if (isEnabled) {
+    //       await showDeveloperOptionWarning();
+    //     }
+    //   });
+
+    //   // ============================================================
+    //   // APP BAR USER/APP NAME SWITCH
+    //   // ============================================================
+
+    //   _appBarTimer = Timer.periodic(
+    //     const Duration(seconds: 4),
+    //     (timer) {
+    //       if (!mounted) return;
+
+    //       setState(() {
+    //         _showUserInfo = !_showUserInfo;
+    //       });
+    //     },
+    //   );
+
+    //   // ============================================================
+    //   // LOCATION PERMISSION
+    //   // ============================================================
+
+    //   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    //     if (!mounted) return;
+
+    //     await _checkLocationAndGps();
+    //   });
+    // }
+
+
+   @override
+void initState() {
+  super.initState();
+
+  // ==================================================
+  // EXISTING AUTH LISTENER
+  // ==================================================
+
+  _authProvider = sl<AuthProvider>();
+
+  _authProvider.addListener(_onAuthChanged);
+
+  TabRefresh.home.addListener(_onTabRefresh);
+
+  _loadUserData();
+
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+  if (!mounted) return;
+
+  await CallerIdAutoSetup.initialize(
+    context: context,
+    router: GoRouter.of(context),
+  );
+});
+
+  // ==================================================
+  // ANDROID DEVELOPER OPTIONS CHECK
+  // ==================================================
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!mounted) return;
+
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+
+    final isEnabled =
+        await DeveloperOptionsChecker
+            .isDeveloperOptionsEnabled();
+
+    if (!mounted) return;
+
+    if (isEnabled) {
+      await showDeveloperOptionWarning();
+    }
+  });
+
+  // ==================================================
+  // UPDATED: MOBILE APP BAR TIMER ONLY
+  // ==================================================
+
+  if (_isMobilePlatform) {
+
+    _appBarTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (timer) {
+
+        if (!mounted) return;
+
+        setState(() {
+          _showUserInfo = !_showUserInfo;
+        });
+      },
+    );
+  }
+
+  // ==================================================
+  // UPDATED: NATIVE MOBILE LOCATION PERMISSION
+  // ==================================================
+
+  if (_isMobilePlatform) {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
 
-      final isEnabled =
-          await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
-
-      if (!mounted) return;
-
-      if (isEnabled) {
-        await showDeveloperOptionWarning();
-      }
-    });
-
-    // ------------------------------------------------------------
-    // APP BAR USER/APP NAME SWITCH
-    // ------------------------------------------------------------
-
-    _appBarTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!mounted) return;
-
-      setState(() {
-        _showUserInfo = !_showUserInfo;
-      });
-    });
-
-    // ------------------------------------------------------------
-    // LOCATION PERMISSION
-    // ------------------------------------------------------------
-
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
 
       await _checkLocationAndGps();
     });
   }
+}  
+
+
 
   void _onTabRefresh() {
     _loadUserData();
@@ -205,38 +386,90 @@ class _HomeState extends State<Home> {
     await _loadUserData();
   }
 
-  Future<void> printCurrentLocationTable() async {
-    try {
-      final LocationRepository repository = sl<LocationRepository>();
+  // Future<void> printCurrentLocationTable() async {
+  //   try {
+  //     final LocationRepository repository = sl<LocationRepository>();
 
-      const int userId = 4;
+  //     const int userId = 4;
 
-      final locations = await repository.getAllLocations(userId);
+  //     final locations = await repository.getAllLocations(userId);
 
-      if (locations.isEmpty) {
-        debugPrint('NO LOCATION RECORDS FOUND');
+  //     if (locations.isEmpty) {
+  //       debugPrint('NO LOCATION RECORDS FOUND');
+  //     }
+
+  //     for (final location in locations) {
+  //       debugPrint(
+  //         'ID: ${location.id} | '
+  //         'UserId: ${location.userId} | '
+  //         'Lat: ${location.latitude} | '
+  //         'Lng: ${location.longitude} | '
+  //         'Time: ${location.capturedAt} | '
+  //         'Accuracy: ${location.accuracy} | '
+  //         'Provider: ${location.provider} | '
+  //         'Address: ${location.geoAddress} | '
+  //         'Distance: ${location.distance}',
+  //       );
+  //     }
+
+  //     debugPrint('========================================');
+  //   } catch (e, stackTrace) {
+  //     debugPrint('PRINT LOCATION TABLE ERROR: $e');
+  //     debugPrint('$stackTrace');
+  //   }
+  // }
+
+
+    Future<void> printCurrentLocationTable() async {
+
+      // // NEW START
+      // if (kIsWeb) {
+      //   debugPrint('WEB: Location table debug print skipped');
+      //   return;
+      // }
+      // // NEW END
+
+      if (!_isMobilePlatform) {
+  debugPrint('Mobile location table debug skipped');
+  return;
+}
+
+      try {
+        final LocationRepository repository =
+            sl<LocationRepository>();
+
+        const int userId = 4;
+
+        final locations =
+            await repository.getAllLocations(userId);
+
+        if (locations.isEmpty) {
+          debugPrint('NO LOCATION RECORDS FOUND');
+        }
+
+        for (final location in locations) {
+          debugPrint(
+            'ID: ${location.id} | '
+            'UserId: ${location.userId} | '
+            'Lat: ${location.latitude} | '
+            'Lng: ${location.longitude} | '
+            'Time: ${location.capturedAt} | '
+            'Accuracy: ${location.accuracy} | '
+            'Provider: ${location.provider} | '
+            'Address: ${location.geoAddress} | '
+            'Distance: ${location.distance}',
+          );
+        }
+
+        debugPrint('========================================');
+
+      } catch (e, stackTrace) {
+        debugPrint('PRINT LOCATION TABLE ERROR: $e');
+        debugPrint('$stackTrace');
       }
-
-      for (final location in locations) {
-        debugPrint(
-          'ID: ${location.id} | '
-          'UserId: ${location.userId} | '
-          'Lat: ${location.latitude} | '
-          'Lng: ${location.longitude} | '
-          'Time: ${location.capturedAt} | '
-          'Accuracy: ${location.accuracy} | '
-          'Provider: ${location.provider} | '
-          'Address: ${location.geoAddress} | '
-          'Distance: ${location.distance}',
-        );
-      }
-
-      debugPrint('========================================');
-    } catch (e, stackTrace) {
-      debugPrint('PRINT LOCATION TABLE ERROR: $e');
-      debugPrint('$stackTrace');
     }
-  }
+
+
 
   @override
   void dispose() {
@@ -366,118 +599,326 @@ class _HomeState extends State<Home> {
     return result ?? false;
   }
 
+
+
+  // Future<void> _checkLocationAndGps() async {
+  //   if (!mounted) return;
+
+  //   final PermissionStatus status = await _locationPermissionStatus();
+
+  //   debugPrint('LOCATION STATUS = $status');
+
+  //   // ============================================================
+  //   // PERMISSION GRANTED
+  //   // ============================================================
+  //   if (status.isGranted || status.isLimited) {
+  //     await _checkGpsService();
+  //     return;
+  //   }
+
+  //   // ============================================================
+  //   // FIRST TIME / CAN STILL ASK
+  //   // ============================================================
+  //   if (status.isDenied) {
+  //     if (!mounted) return;
+
+  //     await _showLocationPermissionDialog();
+  //     return;
+  //   }
+
+  //   // ============================================================
+  //   // USER HAS DENIED PERMISSION PERMANENTLY
+  //   // iOS will NOT show the native popup again.
+  //   // User has to open Settings.
+  //   // ============================================================
+  //   if (status.isPermanentlyDenied || status.isRestricted) {
+  //     if (!mounted) return;
+
+  //     await _showLocationSettingsDialog();
+  //     return;
+  //   }
+  // }
+
+
   Future<void> _checkLocationAndGps() async {
+  if (!mounted) return;
+
+  // // NEW START
+  // if (kIsWeb) {
+  //   debugPrint('WEB: Automatic mobile GPS check skipped');
+  //   return;
+  // }
+  // // NEW END
+
+  if (!_isMobilePlatform) {
+  return;
+}
+
+  final PermissionStatus status =
+      await _locationPermissionStatus();
+
+  debugPrint('LOCATION STATUS = $status');
+
+  // ============================================================
+  // PERMISSION GRANTED
+  // ============================================================
+
+  if (status.isGranted || status.isLimited) {
+    await _checkGpsService();
+    return;
+  }
+
+  // ============================================================
+  // FIRST TIME / CAN STILL ASK
+  // ============================================================
+
+  if (status.isDenied) {
     if (!mounted) return;
 
-    final PermissionStatus status = await _locationPermissionStatus();
-
-    debugPrint('LOCATION STATUS = $status');
-
-    // ============================================================
-    // PERMISSION GRANTED
-    // ============================================================
-    if (status.isGranted || status.isLimited) {
-      await _checkGpsService();
-      return;
-    }
-
-    // ============================================================
-    // FIRST TIME / CAN STILL ASK
-    // ============================================================
-    if (status.isDenied) {
-      if (!mounted) return;
-
-      await _showLocationPermissionDialog();
-      return;
-    }
-
-    // ============================================================
-    // USER HAS DENIED PERMISSION PERMANENTLY
-    // iOS will NOT show the native popup again.
-    // User has to open Settings.
-    // ============================================================
-    if (status.isPermanentlyDenied || status.isRestricted) {
-      if (!mounted) return;
-
-      await _showLocationSettingsDialog();
-      return;
-    }
+    await _showLocationPermissionDialog();
+    return;
   }
 
-  Future<PermissionStatus> _locationPermissionStatus({
-    bool request = false,
-  }) async {
-    if (!Platform.isIOS) {
-      return request
-          ? await Permission.location.request()
-          : await Permission.location.status;
-    }
+  // ============================================================
+  // USER HAS DENIED PERMISSION PERMANENTLY
+  // ============================================================
 
-    final locationPermission = request
-        ? await Geolocator.requestPermission()
-        : await Geolocator.checkPermission();
-    debugPrint('IOS LOCATION AUTHORIZATION = $locationPermission');
-
-    switch (locationPermission) {
-      case LocationPermission.whileInUse:
-      case LocationPermission.always:
-        return PermissionStatus.granted;
-      case LocationPermission.deniedForever:
-        return PermissionStatus.permanentlyDenied;
-      case LocationPermission.denied:
-      case LocationPermission.unableToDetermine:
-        return PermissionStatus.denied;
-    }
-  }
-
-  Future<void> _showLocationPermissionDialog() async {
+  if (status.isPermanentlyDenied || status.isRestricted) {
     if (!mounted) return;
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return LocationPermissionDialog(
-          onUseLocation: () async {
-            Navigator.of(dialogContext).pop();
-
-            final PermissionStatus result = await _locationPermissionStatus(
-              request: true,
-            );
-
-            debugPrint('LOCATION PERMISSION RESULT = $result');
-
-            if (!mounted) return;
-
-            if (result.isGranted || result.isLimited) {
-              await _checkGpsService();
-            } else if (result.isPermanentlyDenied || result.isRestricted) {
-              await _showLocationSettingsDialog();
-            }
-          },
-        );
-      },
-    );
+    await _showLocationSettingsDialog();
+    return;
   }
+}
+
+
+
+
+  // Future<PermissionStatus> _locationPermissionStatus({
+  //   bool request = false,
+  // }) async {
+  //   if (!Platform.isIOS) {
+  //     return request
+  //         ? await Permission.location.request()
+  //         : await Permission.location.status;
+  //   }
+
+  //   final locationPermission = request
+  //       ? await Geolocator.requestPermission()
+  //       : await Geolocator.checkPermission();
+  //   debugPrint('IOS LOCATION AUTHORIZATION = $locationPermission');
+
+  //   switch (locationPermission) {
+  //     case LocationPermission.whileInUse:
+  //     case LocationPermission.always:
+  //       return PermissionStatus.granted;
+  //     case LocationPermission.deniedForever:
+  //       return PermissionStatus.permanentlyDenied;
+  //     case LocationPermission.denied:
+  //     case LocationPermission.unableToDetermine:
+  //       return PermissionStatus.denied;
+  //   }
+  // }
+
+
+//    Future<PermissionStatus> _locationPermissionStatus({
+//   bool request = false,
+// }) async {
+
+//   // UPDATED CONDITION
+//   if (!kIsWeb && !Platform.isIOS) {
+//     return request
+//         ? await Permission.location.request()
+//         : await Permission.location.status;
+//   }
+
+//   // iOS AND WEB LOCATION PERMISSION
+
+//   final locationPermission = request
+//       ? await Geolocator.requestPermission()
+//       : await Geolocator.checkPermission();
+
+//   debugPrint(
+//     'LOCATION AUTHORIZATION = $locationPermission',
+//   );
+
+//   switch (locationPermission) {
+//     case LocationPermission.whileInUse:
+//     case LocationPermission.always:
+//       return PermissionStatus.granted;
+
+//     case LocationPermission.deniedForever:
+//       return PermissionStatus.permanentlyDenied;
+
+//     case LocationPermission.denied:
+//     case LocationPermission.unableToDetermine:
+//       return PermissionStatus.denied;
+//   }
+// }
+
+
+
+Future<PermissionStatus> _locationPermissionStatus({
+  bool request = false,
+}) async {
+
+  // UPDATED: Android permission
+  if (!kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android) {
+
+    return request
+        ? await Permission.location.request()
+        : await Permission.location.status;
+  }
+
+  // iOS and other supported Geolocator platforms
+
+  final locationPermission = request
+      ? await Geolocator.requestPermission()
+      : await Geolocator.checkPermission();
+
+  debugPrint(
+    'LOCATION AUTHORIZATION = $locationPermission',
+  );
+
+  switch (locationPermission) {
+
+    case LocationPermission.whileInUse:
+    case LocationPermission.always:
+      return PermissionStatus.granted;
+
+    case LocationPermission.deniedForever:
+      return PermissionStatus.permanentlyDenied;
+
+    case LocationPermission.denied:
+    case LocationPermission.unableToDetermine:
+      return PermissionStatus.denied;
+  }
+}
+
+
+
+  // Future<void> _showLocationPermissionDialog() async {
+  //   if (!mounted) return;
+
+  //   await showDialog<void>(
+  //     context: context,
+  //     barrierDismissible: false,
+  //     builder: (dialogContext) {
+  //       return LocationPermissionDialog(
+  //         onUseLocation: () async {
+  //           Navigator.of(dialogContext).pop();
+
+  //           final PermissionStatus result = await _locationPermissionStatus(
+  //             request: true,
+  //           );
+
+  //           debugPrint('LOCATION PERMISSION RESULT = $result');
+
+  //           if (!mounted) return;
+
+  //           if (result.isGranted || result.isLimited) {
+  //             await _checkGpsService();
+  //           } else if (result.isPermanentlyDenied || result.isRestricted) {
+  //             await _showLocationSettingsDialog();
+  //           }
+  //         },
+  //       );
+  //     },
+  //   );
+  // }
+
+
+   Future<void> _showLocationPermissionDialog() async {
+  if (!mounted) return;
+
+  //if (kIsWeb) return; // NEW
+  if (!_isMobilePlatform) return; // UPDATED
+
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) {
+      return LocationPermissionDialog(
+        onUseLocation: () async {
+          Navigator.of(dialogContext).pop();
+
+          final PermissionStatus result =
+              await _locationPermissionStatus(
+            request: true,
+          );
+
+          debugPrint(
+            'LOCATION PERMISSION RESULT = $result',
+          );
+
+          if (!mounted) return;
+
+          if (result.isGranted || result.isLimited) {
+            await _checkGpsService();
+          } else if (result.isPermanentlyDenied ||
+              result.isRestricted) {
+            await _showLocationSettingsDialog();
+          }
+        },
+      );
+    },
+  );
+}
+
+
+
+
+
+  // Future<void> _checkGpsService() async {
+  //   if (!mounted) return;
+
+  //   final bool gpsEnabled = await Geolocator.isLocationServiceEnabled();
+
+  //   debugPrint('LOCATION SERVICE = $gpsEnabled');
+
+  //   if (!gpsEnabled) {
+  //     if (!mounted) return;
+
+  //     await _showGpsOffDialog();
+  //   }
+  // }
+
+
+
 
   Future<void> _checkGpsService() async {
+  if (!mounted) return;
+
+  //if (kIsWeb) return; // NEW
+
+  if (!_isMobilePlatform) return; // UPDATED
+
+  final bool gpsEnabled =
+      await Geolocator.isLocationServiceEnabled();
+
+  debugPrint('LOCATION SERVICE = $gpsEnabled');
+
+  if (!gpsEnabled) {
     if (!mounted) return;
 
-    final bool gpsEnabled = await Geolocator.isLocationServiceEnabled();
-
-    debugPrint('LOCATION SERVICE = $gpsEnabled');
-
-    if (!gpsEnabled) {
-      if (!mounted) return;
-
-      await _showGpsOffDialog();
-    }
+    await _showGpsOffDialog();
   }
+}
 
-  Future<void> _showLocationSettingsDialog() async {
-    if (!mounted) return;
+  // Future<void> _showLocationSettingsDialog() async {
+  //   if (!mounted) return;
 
-    await showDialog<void>(
+  //   await showDialog<void>(
+
+Future<void> _showLocationSettingsDialog() async {
+  if (!mounted) return;
+ // if (kIsWeb) return; // NEW
+
+if (!_isMobilePlatform) return; // UPDATED
+
+  await showDialog<void>(
+
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -528,6 +969,14 @@ class _HomeState extends State<Home> {
       },
     );
   }
+
+
+
+
+
+
+
+
   // Future<void> checkLocationPermission(BuildContext context) async {
   //   final status = await Permission.location.status;
 
@@ -546,10 +995,18 @@ class _HomeState extends State<Home> {
   //   );
   // }
 
-  Future<void> _showGpsOffDialog() async {
-    if (!mounted) return;
+  // Future<void> _showGpsOffDialog() async {
+  //   if (!mounted) return;
+  //   await showDialog<void>(
 
-    await showDialog<void>(
+
+ Future<void> _showGpsOffDialog() async {
+  if (!mounted) return;
+ // if (kIsWeb) return; // NEW
+
+  if (!_isMobilePlatform) return; // UPDATED
+  await showDialog<void>(
+
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -687,20 +1144,199 @@ class _HomeState extends State<Home> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop) return;
 
-        final shouldExit = await _showExitDialog();
 
-        if (shouldExit) {
-          SystemNavigator.pop();
-        }
+  // ========================================================
+// NEW START: COMMON FERTILIZER CALCULATOR NAVIGATION
+// ========================================================
+
+Future<void> _openFertilizerCalculator() async {
+
+  await initFertilizerDi();
+
+  if (!mounted) return;
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => BlocProvider<FertilizerBloc>(
+
+        create: (_) => sl<FertilizerBloc>(),
+
+        child: const FertilizerCalculatorPage(),
+      ),
+    ),
+  );
+}
+
+// NEW END
+
+
+
+
+// ========================================================
+// NEW START: DESKTOP AND WEB HOME DASHBOARD
+// ========================================================
+
+Widget _buildDesktopHome() {
+
+  return BlocListener<HomeBloc, HomeState>(
+
+    listenWhen: (previous, current) =>
+
+        previous.monthlyPerformanceDetailData !=
+            current.monthlyPerformanceDetailData ||
+
+        previous.status != current.status,
+
+    listener: (context, state) {
+
+      if (!_monthlyDetailLoading) return;
+
+      // =============================================
+      // EMPLOYEE MONTHLY PERFORMANCE SUCCESS
+      // =============================================
+
+      if (
+        state.status ==
+            HomeStatus.mothlyPerformanceDetailSuccess &&
+        state.monthlyPerformanceDetailData != null
+      ) {
+
+        _monthlyDetailLoading = false;
+
+        _showMonthlyRankingDialog(
+          state.monthlyPerformanceDetailData!,
+        );
+
+      }
+
+      // =============================================
+      // EMPLOYEE MONTHLY PERFORMANCE FAILURE
+      // =============================================
+
+      else if (
+        state.status ==
+            HomeStatus.monthlyPerformanceDetailFailure
+      ) {
+
+        _monthlyDetailLoading = false;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              state.errorMessage ??
+                  'Unable to load employee rankings',
+            ),
+          ),
+        );
+      }
+    },
+
+    child: DesktopHomeLayout(
+
+      // EXISTING USER DATA
+      username: _username,
+
+      userId: _userId,
+
+      // EXISTING LOGIN NAVIGATION
+      onLogin: () {
+        context.push(AppRouter.login);
       },
-      child: Scaffold(
+
+      // EXISTING LOGOUT FUNCTION
+      onLogout: _logout,
+
+      // EXISTING PROFILE NAVIGATION
+      onProfile: () {
+        context.push('/profile');
+      },
+
+      // EXISTING FERTILIZER CALCULATOR
+      onFertilizer: _openFertilizerCalculator,
+
+      // EXISTING EMPLOYEE RANKING
+      onRankingTap: _onMarqueeTap,
+
+      // EXISTING PENDING EMPLOYEE DIALOG
+      onPendingTap: () {
+
+        final data =
+            context.read<HomeBloc>().state.data;
+
+        _showPendingListDialog(
+          data?.result ?? [],
+        );
+      },
+    ),
+  );
+}
+
+// ========================================================
+// NEW END: DESKTOP AND WEB HOME DASHBOARD
+// ========================================================
+
+
+
+
+
+  // @override
+  // Widget build(BuildContext context) {
+  //   return PopScope(
+  //     canPop: false,
+  //     onPopInvokedWithResult: (bool didPop, Object? result) async {
+  //       if (didPop) return;
+
+  //       final shouldExit = await _showExitDialog();
+
+  //       if (shouldExit) {
+  //         SystemNavigator.pop();
+  //       }
+  //     },
+  //     child: Scaffold(
+
+    @override
+    Widget build(BuildContext context) {
+        // =============================================
+  // NEW START: DESKTOP / WEB APPLICATION DESIGN
+  // =============================================
+
+  if (PlatformLayout.isDesktopLayout) {
+
+    return _buildDesktopHome();
+
+  }
+
+  // =============================================
+  // NEW END
+  // =============================================
+
+
+  // =============================================
+  // EXISTING ANDROID AND IOS APPLICATION DESIGN
+  // =============================================
+
+  return PopScope(
+
+    canPop: !_isMobilePlatform,
+
+    onPopInvokedWithResult: (
+      bool didPop,
+      Object? result,
+    ) async {
+
+      if (!_isMobilePlatform || didPop) return;
+
+      final shouldExit = await _showExitDialog();
+
+      if (shouldExit && mounted) {
+        SystemNavigator.pop();
+      }
+    },
+
+    child: Scaffold(
+
         backgroundColor: context.appBackground,
         appBar: CustomAppBar(
           leading: Builder(
@@ -767,22 +1403,37 @@ class _HomeState extends State<Home> {
             child: Column(
               children: [
                 SizedBox(height: 12.h),
-                //                 ElevatedButton.icon(
-                //   icon: const Icon(Icons.mic_rounded),
+                
+                // ElevatedButton.icon(
+                //   icon: const Icon(Icons.calculate_sharp),
 
-                //   label: const Text('Test Voice Assistant'),
+                //   label: const Text('Fertilizer Calc'),
 
-                //   onPressed: () {
+                //   onPressed: () async {
+
+                //     // Initialize fertilizer dependencies
+                //     await initFertilizerDi();
+
+                //     if (!context.mounted) return;
+
                 //     Navigator.push(
                 //       context,
-
                 //       MaterialPageRoute(
-                //         builder: (_) =>PlantDoctorPage(),
-                //             // const VoiceProviderTestPage(),
+                //         builder: (context) =>
+                //             BlocProvider<FertilizerBloc>(
+
+                //           create: (_) => sl<FertilizerBloc>(),
+
+                //           child: const FertilizerCalculatorPage(),
+                //         ),
                 //       ),
                 //     );
                 //   },
                 // ),
+
+
+
+
                 if (_userId == null)
                   const Padding(
                     padding: EdgeInsets.all(30),
@@ -814,6 +1465,30 @@ class _HomeState extends State<Home> {
 
                   SizedBox(height: 12.h),
                 ] else ...[
+
+
+
+
+
+                // // ==========================================
+                // // NEW START: CALLER ID TESTING
+                // // ==========================================
+
+                // if (kDebugMode && CallerIdService.isAndroid) ...[
+                //   _buildCallerIdTesting(),
+
+                //   SizedBox(height: 12.h),
+                // ],
+
+                // // ==========================================
+                // // NEW END: CALLER ID TESTING
+                // // ==========================================
+
+
+
+
+
+
                   BlocBuilder<HomeBloc, HomeState>(
                     builder: (context, state) {
                       int pendingCount = 0;
@@ -882,6 +1557,10 @@ class _HomeState extends State<Home> {
                       );
                     },
                   ),
+
+
+
+
 
                   SizedBox(height: 8.h),
 
@@ -1360,6 +2039,174 @@ class _HomeState extends State<Home> {
     );
   }
 
+
+
+  Widget _buildCallerIdTesting() {
+  if (!CallerIdService.isAndroid) {
+    return const SizedBox.shrink();
+  }
+
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+
+      borderRadius: BorderRadius.circular(16),
+
+      border: Border.all(
+        color: Colors.grey.withValues(alpha: 0.25),
+      ),
+    ),
+
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+
+      children: [
+
+        const Row(
+          children: [
+            Icon(
+              Icons.contact_phone_rounded,
+              color: Color(0xFF087E53),
+              size: 28,
+            ),
+
+            SizedBox(width: 10),
+
+            Text(
+              'Caller ID Testing',
+
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 15),
+
+        // ENABLE CALLER ID
+
+        ElevatedButton.icon(
+          onPressed: () async {
+            final service =
+                GetIt.I<CallerIdService>();
+
+            final enabled =
+                await service.enable();
+
+            debugPrint(
+              'CALLER ID ENABLED: $enabled',
+            );
+
+            if (!mounted) return;
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  enabled
+                      ? 'Caller ID enabled successfully'
+                      : 'Unable to enable Caller ID',
+                ),
+              ),
+            );
+          },
+
+          icon: const Icon(
+            Icons.phone_in_talk_rounded,
+          ),
+
+          label: const Text(
+            'Enable Caller ID',
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        // DEFAULT CALLER ID SETTINGS
+
+        ElevatedButton.icon(
+          onPressed: () async {
+            await GetIt.I<CallerIdService>()
+                .openCallerIdSettings();
+          },
+
+          icon: const Icon(
+            Icons.settings_rounded,
+          ),
+
+          label: const Text(
+            'Set Default Caller ID',
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        // TEST CALLER ID STATUS
+
+        ElevatedButton.icon(
+          onPressed: () async {
+            await GetIt.I<CallerIdService>()
+                .printCallerIdStatus();
+          },
+
+          icon: const Icon(
+            Icons.info_outline_rounded,
+          ),
+
+          label: const Text(
+            'Check Caller ID Status',
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        // TEST OVERLAY WITHOUT PHONE CALL
+
+        ElevatedButton.icon(
+          onPressed: () async {
+            await GetIt.I<CallerIdService>()
+                .testOverlay();
+          },
+
+          icon: const Icon(
+            Icons.open_in_new_rounded,
+          ),
+
+          label: const Text(
+            'Test Caller ID Dialog',
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        // CLOSE OVERLAY
+
+        OutlinedButton.icon(
+          onPressed: () async {
+            await GetIt.I<CallerIdService>()
+                .dismissOverlay();
+          },
+
+          icon: const Icon(
+            Icons.close_rounded,
+          ),
+
+          label: const Text(
+            'Close Dialog',
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+
+
+
   Future<void> getEmployeeStatus(String userId) async {
     try {
       final dioClient = GetIt.instance<DioClient>();
@@ -1415,10 +2262,21 @@ class _HomeState extends State<Home> {
     }
   }
 
+  // Future<void> showDeveloperOptionWarning() async {
+  //   if (!mounted) return;
+
+  //   await showDialog(
+
   Future<void> showDeveloperOptionWarning() async {
     if (!mounted) return;
-
+    // NEW START
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    // NEW END
     await showDialog(
+
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {

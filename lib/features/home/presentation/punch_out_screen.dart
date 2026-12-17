@@ -37,6 +37,14 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:characters/characters.dart';
 import 'dart:async';
 
+
+// NEW: Web detection and Uint8List.
+import 'package:flutter/foundation.dart';
+// NEW: Web image capture.
+import 'package:image_picker/image_picker.dart';
+// NEW: Reuse existing Web image processing.
+import 'package:solufine/core/utility/web_image_processor.dart';
+
 class PunchOutScreen extends StatefulWidget {
   final PunchStatEntity? punchStat;
 
@@ -49,7 +57,54 @@ class PunchOutScreen extends StatefulWidget {
 class _PunchOutScreenState extends State<PunchOutScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  File? _uploadedImage;
+ // File? _uploadedImage;
+
+    // ============================================================
+    // MOBILE IMAGE
+    // ============================================================
+
+    File? _uploadedImage;
+
+    // ============================================================
+    // NEW: WEB IMAGES
+    // ============================================================
+
+    Uint8List? _webPreviewImage;
+    Uint8List? _webUploadedImage;
+
+    final ImagePicker _webImagePicker = ImagePicker();
+
+    bool _isCapturingImage = false;
+
+    // ============================================================
+    // NEW: CROSS-PLATFORM IMAGE VALIDATION
+    // ============================================================
+
+    bool get _hasPreviewImage {
+      return kIsWeb
+          ? _webPreviewImage?.isNotEmpty == true
+          : _uploadedImage != null;
+    }
+
+    bool get _hasUploadedImage {
+      return kIsWeb
+          ? _webUploadedImage?.isNotEmpty == true
+          : _uploadedImage != null;
+    }
+
+    // NEW: Native background tracking support.
+    bool get _supportsMobileTracking =>
+        BackgroundLocationService.isSupported;
+
+    // NEW: Prevent multiple camera requests.
+    bool get _canCaptureImage =>
+        mounted &&
+        !isLoading &&
+        !_isCapturingImage &&
+        !_voiceActive &&
+        !_punchOutSaved;
+
+
 
   final TextEditingController openingKmController = TextEditingController();
 
@@ -174,6 +229,17 @@ bool get _voiceActive =>
   // ===========================================================================
 
   Future<String> _getStoredLocations() async {
+
+
+     // NEW: Native tracking history is unavailable on Web.
+  if (!_supportsMobileTracking) {
+    debugPrint(
+      'STORED LOCATION READ SKIPPED ON WEB/DESKTOP',
+    );
+
+    return '[]';
+  }
+
     try {
       final int? parsedUserId = int.tryParse(userId.toString());
 
@@ -255,40 +321,106 @@ bool get _voiceActive =>
     }
   }
 
+
+
+
+
   // ===========================================================================
   // LOAD VEHICLE
   // ===========================================================================
 
-  Future<void> _loadVehicleTypes() async {
-    final userData = await SecureStorage.instance.getUserData();
+  // Future<void> _loadVehicleTypes() async {
+  //   final userData = await SecureStorage.instance.getUserData();
 
-    final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
+  //   final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
 
-    if (!mounted || userId == null) {
+  //   if (!mounted || userId == null) {
+  //     return;
+  //   }
+
+  //   context.read<QuickAcessBloc>().add(
+  //     VehicleTypeEvent(userId, DateFormat('yyyy-MM-dd').format(DateTime.now())),
+  //   );
+  // }
+
+
+Future<void> _loadVehicleTypes() async {
+  try {
+    final userData =
+        await SecureStorage.instance.getUserData();
+
+    if (!mounted) return;
+
+    final parsedUserId = int.tryParse(
+      userData?['user_id']?.toString() ?? '',
+    );
+
+    if (parsedUserId == null || parsedUserId <= 0) {
+      debugPrint('VEHICLE LOAD: Invalid user ID');
       return;
     }
 
+    final apiDate = DateFormat(
+      'yyyy-MM-dd',
+    ).format(DateTime.now());
+
+    debugPrint('======================================');
+    debugPrint('PUNCH OUT VEHICLE API');
+    debugPrint('IS WEB: $kIsWeb');
+    debugPrint('VEHICLE API DATE: $apiDate');
+    debugPrint('======================================');
+
     context.read<QuickAcessBloc>().add(
-      VehicleTypeEvent(userId, DateFormat('yyyy-MM-dd').format(DateTime.now())),
+      VehicleTypeEvent(parsedUserId, apiDate),
     );
+
+  } catch (e, stackTrace) {
+    debugPrint('VEHICLE LOAD ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
   }
+}
+
 
   // ===========================================================================
   // MATCH VEHICLE
   // ===========================================================================
 
-  VehicleTypeEntity? _getMatchedVehicle(QuickAccessState state) {
-    try {
-      return state.vehicleList.firstWhere(
-        (vehicle) =>
-            vehicle.vehicleTypeId.isNotEmpty &&
-            vehicle.vehicleTypeId != '0' &&
-            vehicle.vehicleTypeId == vehicle.vehicleTypeIdValue,
-      );
-    } catch (_) {
-      return null;
+  // VehicleTypeEntity? _getMatchedVehicle(QuickAccessState state) {
+  //   try {
+  //     return state.vehicleList.firstWhere(
+  //       (vehicle) =>
+  //           vehicle.vehicleTypeId.isNotEmpty &&
+  //           vehicle.vehicleTypeId != '0' &&
+  //           vehicle.vehicleTypeId == vehicle.vehicleTypeIdValue,
+  //     );
+  //   } catch (_) {
+  //     return null;
+  //   }
+  // }
+
+
+
+VehicleTypeEntity? _getMatchedVehicle(
+  QuickAccessState state,
+) {
+  for (final vehicle in state.vehicleList) {
+
+    final vehicleId =
+        vehicle.vehicleTypeId.trim();
+
+    final selectedVehicleId =
+        vehicle.vehicleTypeIdValue.trim();
+
+    if (vehicleId.isNotEmpty &&
+        vehicleId != '0' &&
+        vehicleId == selectedVehicleId) {
+
+      return vehicle;
     }
   }
+
+  return null;
+}
 
   // ===========================================================================
   // SET VEHICLE + ROUTE
@@ -323,47 +455,239 @@ bool get _voiceActive =>
   // ===========================================================================
 
   
-  Future<void> _captureImage() async {
+
+
+//   Future<void> _captureImage() async {
+//   try {
+//     // ============================================================
+//     // 1. CAPTURE ORIGINAL IMAGE
+//     // ============================================================
+
+//     final File? originalImage =
+//         await AppImagePicker.instance.pickFromCamera();
+
+//     if (originalImage == null) {
+//       return;
+//     }
+
+//     // ============================================================
+//     // 2. CAPTURE CURRENT DATE AND TIME
+//     // ============================================================
+
+//     final DateTime capturedAt = DateTime.now();
+
+//     final String photoDateTime =
+//         DateFormat('dd/MM/yyyy hh:mm:ss a')
+//             .format(capturedAt);
+
+//     debugPrint('PHOTO DATE TIME: $photoDateTime');
+
+//     if (!await originalImage.exists()) {
+//       debugPrint('ORIGINAL IMAGE NOT FOUND');
+//       return;
+//     }
+
+//     final int originalSize = await originalImage.length();
+
+//     debugPrint('ORIGINAL IMAGE PATH: ${originalImage.path}');
+//     debugPrint(
+//       'ORIGINAL IMAGE SIZE: '
+//       '${(originalSize / 1024).toStringAsFixed(2)} KB',
+//     );
+
+//     // ============================================================
+//     // 3. HIGH QUALITY IMAGE COMPRESSION
+//     // ============================================================
+
+//     final File? compressedImage =
+//         await ImageCompression.compressImage(
+//       originalImage,
+//       maxWidth: 1200,
+//       maxHeight: 1200,
+//       quality: 85,
+//     );
+
+//     File finalImage = originalImage;
+
+//     if (compressedImage != null &&
+//         await compressedImage.exists()) {
+//       finalImage = compressedImage;
+//     }
+
+//     // ============================================================
+//     // 4. REMOVE BLACK LEFT AND RIGHT BARS
+//     // ============================================================
+
+//     final File croppedImage = await ImageSideCrop.crop(
+//       source: finalImage,
+//       sidePercent: 0.12,
+//     );
+
+//     finalImage = croppedImage;
+
+//     debugPrint('FINAL CROPPED IMAGE: ${finalImage.path}');
+
+//     // ============================================================
+//     // 5. GET CURRENT GPS LOCATION
+//     // ============================================================
+
+//     final Position? position =
+//         await LocationUtil.instance.getCurrentLocation();
+
+//     if (position == null) {
+//       throw Exception(
+//         'Current GPS location unavailable. Enable GPS and retry.',
+//       );
+//     }
+
+//     final String photoLatitude =
+//         position.latitude.toStringAsFixed(6);
+
+//     final String photoLongitude =
+//         position.longitude.toStringAsFixed(6);
+
+//     debugPrint('========== PUNCH OUT PHOTO GPS ==========');
+//     debugPrint('LATITUDE: $photoLatitude');
+//     debugPrint('LONGITUDE: $photoLongitude');
+//     debugPrint('ACCURACY: ${position.accuracy}');
+
+//     // ============================================================
+//     // 6. GET CURRENT GEO ADDRESS
+//     // ============================================================
+
+//     String photoAddress = '';
+
+//     try {
+//       photoAddress =
+//           await LocationUtil.instance.getAddress(
+//         position.latitude,
+//         position.longitude,
+//       );
+//     } catch (e) {
+//       debugPrint('GEO ADDRESS ERROR: $e');
+//     }
+
+//     if (photoAddress.trim().isEmpty) {
+//       photoAddress = 'Not available';
+//     }
+
+//     debugPrint('GEO ADDRESS: $photoAddress');
+
+//     // ============================================================
+//     // 7. ADD DATE TIME, LAT, LONG AND ADDRESS
+//     // ============================================================
+
+//     final File gpsStampedImage =
+//         await GeoImageStampNew.addLocation(
+//       imageFile: finalImage,
+//       latitude: photoLatitude,
+//       longitude: photoLongitude,
+//       address: photoAddress,
+//       dateTime: photoDateTime,
+//     );
+
+//     if (!await gpsStampedImage.exists()) {
+//       throw Exception('GPS stamped image not created');
+//     }
+
+//     finalImage = gpsStampedImage;
+
+//     // ============================================================
+//     // 8. FINAL IMAGE DEBUG
+//     // ============================================================
+
+//     final int finalSize = await finalImage.length();
+
+//     debugPrint('========== FINAL PUNCH OUT PHOTO ==========');
+
+//     debugPrint('IMAGE PATH: ${finalImage.path}');
+
+//     debugPrint(
+//       'IMAGE SIZE: '
+//       '${(finalSize / 1024).toStringAsFixed(2)} KB',
+//     );
+
+//     debugPrint('DATE TIME: $photoDateTime');
+//     debugPrint('LATITUDE: $photoLatitude');
+//     debugPrint('LONGITUDE: $photoLongitude');
+//     debugPrint('ADDRESS: $photoAddress');
+
+//     debugPrint('===========================================');
+
+//     // ============================================================
+//     // 9. SAVE FINAL IMAGE
+//     // ============================================================
+
+//     if (!mounted) {
+//       return;
+//     }
+
+//     setState(() {
+//       _uploadedImage = finalImage;
+//     });
+
+//   } catch (e, stackTrace) {
+//     debugPrint('CAPTURE IMAGE ERROR: $e');
+//     debugPrint('$stackTrace');
+
+//     if (!mounted) {
+//       return;
+//     }
+
+//     ScaffoldMessenger.of(context).showSnackBar(
+//       SnackBar(
+//         content: Text(
+//           'Failed to capture image: $e',
+//           style: AppTextStyles.body,
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+
+
+
+
+Future<void> _captureImage() async {
+  if (!_canCaptureImage) return;
+
+  // ============================================================
+  // NEW: WEB IMAGE CAPTURE
+  // ============================================================
+
+  if (kIsWeb) {
+    await _captureWebImage();
+    return;
+  }
+
+  // ============================================================
+  // EXISTING: ANDROID / IOS IMAGE CAPTURE
+  // ============================================================
+
+  setState(() {
+    _isCapturingImage = true;
+  });
+
   try {
-    // ============================================================
-    // 1. CAPTURE ORIGINAL IMAGE
-    // ============================================================
+    // STEP 1: CAPTURE IMAGE
 
     final File? originalImage =
         await AppImagePicker.instance.pickFromCamera();
 
-    if (originalImage == null) {
+    if (originalImage == null || !mounted) {
       return;
     }
 
-    // ============================================================
-    // 2. CAPTURE CURRENT DATE AND TIME
-    // ============================================================
-
-    final DateTime capturedAt = DateTime.now();
-
-    final String photoDateTime =
-        DateFormat('dd/MM/yyyy hh:mm:ss a')
-            .format(capturedAt);
-
-    debugPrint('PHOTO DATE TIME: $photoDateTime');
+    final String photoDateTime = DateFormat(
+      'dd/MM/yyyy hh:mm:ss a',
+    ).format(DateTime.now());
 
     if (!await originalImage.exists()) {
-      debugPrint('ORIGINAL IMAGE NOT FOUND');
-      return;
+      throw Exception('Original image not found');
     }
 
-    final int originalSize = await originalImage.length();
-
-    debugPrint('ORIGINAL IMAGE PATH: ${originalImage.path}');
-    debugPrint(
-      'ORIGINAL IMAGE SIZE: '
-      '${(originalSize / 1024).toStringAsFixed(2)} KB',
-    );
-
-    // ============================================================
-    // 3. HIGH QUALITY IMAGE COMPRESSION
-    // ============================================================
+    // STEP 2: COMPRESS IMAGE
 
     final File? compressedImage =
         await ImageCompression.compressImage(
@@ -380,31 +704,26 @@ bool get _voiceActive =>
       finalImage = compressedImage;
     }
 
-    // ============================================================
-    // 4. REMOVE BLACK LEFT AND RIGHT BARS
-    // ============================================================
+    // STEP 3: REMOVE SIDE BLACK BARS
 
-    final File croppedImage = await ImageSideCrop.crop(
+    finalImage = await ImageSideCrop.crop(
       source: finalImage,
       sidePercent: 0.12,
     );
 
-    finalImage = croppedImage;
-
-    debugPrint('FINAL CROPPED IMAGE: ${finalImage.path}');
-
-    // ============================================================
-    // 5. GET CURRENT GPS LOCATION
-    // ============================================================
+    // STEP 4: GET CURRENT LOCATION
 
     final Position? position =
         await LocationUtil.instance.getCurrentLocation();
 
     if (position == null) {
       throw Exception(
-        'Current GPS location unavailable. Enable GPS and retry.',
+        'Current GPS location unavailable. '
+        'Enable GPS and retry.',
       );
     }
+
+    if (!mounted) return;
 
     final String photoLatitude =
         position.latitude.toStringAsFixed(6);
@@ -412,20 +731,12 @@ bool get _voiceActive =>
     final String photoLongitude =
         position.longitude.toStringAsFixed(6);
 
-    debugPrint('========== PUNCH OUT PHOTO GPS ==========');
-    debugPrint('LATITUDE: $photoLatitude');
-    debugPrint('LONGITUDE: $photoLongitude');
-    debugPrint('ACCURACY: ${position.accuracy}');
-
-    // ============================================================
-    // 6. GET CURRENT GEO ADDRESS
-    // ============================================================
+    // STEP 5: GET ADDRESS
 
     String photoAddress = '';
 
     try {
-      photoAddress =
-          await LocationUtil.instance.getAddress(
+      photoAddress = await LocationUtil.instance.getAddress(
         position.latitude,
         position.longitude,
       );
@@ -437,11 +748,7 @@ bool get _voiceActive =>
       photoAddress = 'Not available';
     }
 
-    debugPrint('GEO ADDRESS: $photoAddress');
-
-    // ============================================================
-    // 7. ADD DATE TIME, LAT, LONG AND ADDRESS
-    // ============================================================
+    // STEP 6: ADD GPS AND DATE-TIME STAMP
 
     final File gpsStampedImage =
         await GeoImageStampNew.addLocation(
@@ -456,188 +763,810 @@ bool get _voiceActive =>
       throw Exception('GPS stamped image not created');
     }
 
-    finalImage = gpsStampedImage;
+    if (!mounted) return;
 
-    // ============================================================
-    // 8. FINAL IMAGE DEBUG
-    // ============================================================
-
-    final int finalSize = await finalImage.length();
-
-    debugPrint('========== FINAL PUNCH OUT PHOTO ==========');
-
-    debugPrint('IMAGE PATH: ${finalImage.path}');
-
-    debugPrint(
-      'IMAGE SIZE: '
-      '${(finalSize / 1024).toStringAsFixed(2)} KB',
-    );
-
-    debugPrint('DATE TIME: $photoDateTime');
-    debugPrint('LATITUDE: $photoLatitude');
-    debugPrint('LONGITUDE: $photoLongitude');
-    debugPrint('ADDRESS: $photoAddress');
-
-    debugPrint('===========================================');
-
-    // ============================================================
-    // 9. SAVE FINAL IMAGE
-    // ============================================================
-
-    if (!mounted) {
-      return;
-    }
+    // STEP 7: DISPLAY FINAL IMAGE
 
     setState(() {
-      _uploadedImage = finalImage;
+      _uploadedImage = gpsStampedImage;
     });
+
+    debugPrint('======================================');
+    debugPrint('MOBILE PUNCH OUT IMAGE CAPTURE SUCCESS');
+    debugPrint('======================================');
 
   } catch (e, stackTrace) {
     debugPrint('CAPTURE IMAGE ERROR: $e');
-    debugPrint('$stackTrace');
+    debugPrint('STACK TRACE: $stackTrace');
 
-    if (!mounted) {
+    if (!mounted) return;
+
+    _showMessage('Failed to capture image: $e');
+
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isCapturingImage = false;
+      });
+    }
+  }
+}
+
+
+
+
+// ===========================================================================
+// NEW: COMPLETE WEB PUNCH OUT IMAGE CAPTURE
+// ===========================================================================
+
+Future<void> _captureWebImage() async {
+  if (!_canCaptureImage) return;
+
+  setState(() {
+    _isCapturingImage = true;
+  });
+
+  String currentStep = 'CAMERA';
+
+  try {
+    debugPrint('======================================');
+    debugPrint('WEB PUNCH OUT IMAGE CAPTURE STARTED');
+    debugPrint('======================================');
+
+    // ==========================================================
+    // STEP 1: CAPTURE IMAGE
+    // ==========================================================
+
+    final XFile? capturedImage =
+        await _webImagePicker.pickImage(
+      source: ImageSource.camera,
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 1200,
+      maxHeight: 1200,
+      imageQuality: 85,
+    );
+
+    if (capturedImage == null || !mounted) {
+      debugPrint('WEB CAMERA CANCELLED');
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Failed to capture image: $e',
-          style: AppTextStyles.body,
-        ),
-      ),
+    final String photoDateTime = DateFormat(
+      'dd/MM/yyyy hh:mm:ss a',
+    ).format(DateTime.now());
+
+    // Clear old image only after new capture.
+
+    setState(() {
+      _webPreviewImage = null;
+      _webUploadedImage = null;
+    });
+
+    // ==========================================================
+    // STEP 2: READ IMAGE BYTES
+    // ==========================================================
+
+    currentStep = 'READ IMAGE BYTES';
+
+    final Uint8List originalBytes =
+        await capturedImage.readAsBytes();
+
+    if (originalBytes.isEmpty) {
+      throw Exception('Captured image is empty');
+    }
+
+    debugPrint(
+      'WEB ORIGINAL IMAGE SIZE: '
+      '${originalBytes.length} bytes',
     );
+
+    // ==========================================================
+    // STEP 3: COMPRESS IMAGE
+    // ==========================================================
+
+    currentStep = 'IMAGE COMPRESSION';
+
+    final Uint8List previewBytes =
+        WebImageProcessor.prepareImage(
+      originalBytes,
+      maxWidth: 1200,
+      maxHeight: 1200,
+      quality: 85,
+      sidePercent: 0.0,
+    );
+
+    if (!mounted) return;
+
+    // ==========================================================
+    // STEP 4: SHOW PREVIEW IMMEDIATELY
+    // ==========================================================
+
+    setState(() {
+      _webPreviewImage = previewBytes;
+    });
+
+    debugPrint('WEB IMAGE PREVIEW SET');
+
+    // ==========================================================
+    // STEP 5: GET CURRENT LOCATION
+    // ==========================================================
+
+    currentStep = 'CURRENT LOCATION';
+
+    final Position? position =
+        await LocationUtil.instance
+            .getCurrentLocation()
+            .timeout(const Duration(seconds: 45));
+
+    if (position == null) {
+      throw Exception(
+        'Current location unavailable. '
+        'Please allow browser location permission.',
+      );
+    }
+
+    if (!mounted) return;
+
+    final String photoLatitude =
+        position.latitude.toStringAsFixed(6);
+
+    final String photoLongitude =
+        position.longitude.toStringAsFixed(6);
+
+    // ==========================================================
+    // STEP 6: GET GEO ADDRESS
+    // ==========================================================
+
+    currentStep = 'GEO ADDRESS';
+
+    String photoAddress = '';
+
+    try {
+      photoAddress = await LocationUtil.instance
+          .getAddress(
+            position.latitude,
+            position.longitude,
+          )
+          .timeout(const Duration(seconds: 15));
+
+    } catch (e) {
+      debugPrint('WEB GEO ADDRESS ERROR: $e');
+    }
+
+    if (photoAddress.trim().isEmpty) {
+      photoAddress = 'Not available';
+    }
+
+    if (!mounted) return;
+
+    // ==========================================================
+    // STEP 7: CREATE GPS STAMPED IMAGE
+    // ==========================================================
+
+    currentStep = 'GPS IMAGE STAMPING';
+
+    final Uint8List stampedBytes =
+        WebImageProcessor.addLocation(
+      imageBytes: previewBytes,
+      latitude: photoLatitude,
+      longitude: photoLongitude,
+      address: photoAddress,
+      dateTime: photoDateTime,
+      quality: 85,
+    );
+
+    if (stampedBytes.isEmpty) {
+      throw Exception(
+        'GPS stamped image not generated',
+      );
+    }
+
+    if (!mounted) return;
+
+    // ==========================================================
+    // STEP 8: SAVE FINAL IMAGE
+    // ==========================================================
+
+    setState(() {
+      // Display stamped image, matching Punch Out mobile.
+      _webPreviewImage = stampedBytes;
+
+      // Send stamped image to API.
+      _webUploadedImage = stampedBytes;
+    });
+
+    debugPrint('======================================');
+    debugPrint('WEB PUNCH OUT IMAGE CAPTURE SUCCESS');
+    debugPrint(
+      'FINAL IMAGE SIZE: ${stampedBytes.length} bytes',
+    );
+    debugPrint('GPS IMAGE STAMP COMPLETED');
+    debugPrint('======================================');
+
+  } catch (e, stackTrace) {
+
+    debugPrint('======================================');
+    debugPrint('WEB PUNCH OUT IMAGE ERROR');
+    debugPrint('FAILED STEP: $currentStep');
+    debugPrint('ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
+    debugPrint('======================================');
+
+    if (!mounted) return;
+
+    _showMessage('Failed at $currentStep: $e');
+
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isCapturingImage = false;
+      });
+    }
   }
 }
+
+
+
+
+
 
   // ===========================================================================
   // SUBMIT PUNCH
   // ===========================================================================
 
-  Future<void> _finishPunchOut({required bool locationsUploaded}) async {
-    if (!mounted || _finishingPunchOut) return;
-    _finishingPunchOut = true;
-    _waitingForStoreLocation = false;
+
+
+
+  // Future<void> _finishPunchOut({required bool locationsUploaded}) async {
+  //   if (!mounted || _finishingPunchOut) return;
+  //   _finishingPunchOut = true;
+  //   _waitingForStoreLocation = false;
+  //   try {
+  //     // Never delete tracking data when the server rejected its upload.
+  //     if (locationsUploaded) {
+  //       final parsedUserId = int.tryParse(userId ?? '');
+  //       if (parsedUserId != null) {
+  //         await sl<LocationRepository>().deleteUserLocations(parsedUserId);
+  //       }
+  //     }
+  //   } catch (error, stackTrace) {
+  //     debugPrint('Punch out saved, local cleanup failed: $error');
+  //     debugPrint('$stackTrace');
+  //   }
+  //   if (!mounted) return;
+  //   setState(() {
+  //     isLoading = false;
+  //     _submissionSent = false;
+  //   });
+  //   AppDialog.show(
+  //     context: context,
+  //     allowBack: false,
+  //     type: DialogType.success,
+  //     title: 'Punch Out Successful',
+  //     message:
+  //         //  locationsUploaded
+  //         //     ?
+  //         'Your punch out has been submitted successfully.',
+  //     // : 'Your punch out has been submitted successfully. Location history could not be synced. Any saved locations have been kept on this device.',
+  //     buttonText: 'OK',
+  //     onButtonPressed: () {
+  //       final router = GoRouter.of(context);
+  //       router.go(AppRouter.home);
+  //       context.push('${AppRouter.addExpense}?refresh=true');
+  //     },
+  //   );
+  // }
+
+
+
+
+// ===========================================================================
+// UPDATED: FINISH PUNCH OUT
+// ===========================================================================
+
+Future<void> _finishPunchOut({
+  required bool locationsUploaded,
+}) async {
+
+  if (!mounted || _finishingPunchOut) {
+    return;
+  }
+
+  _finishingPunchOut = true;
+  _waitingForStoreLocation = false;
+
+  // ============================================================
+  // NEW: STOP PROGRESS BAR
+  // ============================================================
+
+  setState(() {
+    isLoading = false;
+    _submissionSent = false;
+    _punchOutSaved = true;
+  });
+
+  debugPrint('PUNCH OUT PROGRESS BAR STOPPED');
+
+  // ============================================================
+  // EXISTING MOBILE LOCAL DATABASE CLEANUP
+  // ============================================================
+
+  if (_supportsMobileTracking && locationsUploaded) {
+
     try {
-      // Never delete tracking data when the server rejected its upload.
-      if (locationsUploaded) {
-        final parsedUserId = int.tryParse(userId ?? '');
-        if (parsedUserId != null) {
-          await sl<LocationRepository>().deleteUserLocations(parsedUserId);
-        }
+      final parsedUserId =
+          int.tryParse(userId ?? '');
+
+      if (parsedUserId != null) {
+
+        await sl<LocationRepository>()
+            .deleteUserLocations(parsedUserId)
+            .timeout(const Duration(seconds: 10));
+
+        debugPrint('LOCAL LOCATION CLEANUP SUCCESS');
       }
+
     } catch (error, stackTrace) {
-      debugPrint('Punch out saved, local cleanup failed: $error');
-      debugPrint('$stackTrace');
+
+      debugPrint(
+        'Punch out saved, local cleanup failed: $error',
+      );
+
+      debugPrint('STACK TRACE: $stackTrace');
     }
-    if (!mounted) return;
-    setState(() {
-      isLoading = false;
-      _submissionSent = false;
-    });
-    AppDialog.show(
-      context: context,
-      allowBack: false,
-      type: DialogType.success,
-      title: 'Punch Out Successful',
-      message:
-          //  locationsUploaded
-          //     ?
-          'Your punch out has been submitted successfully.',
-      // : 'Your punch out has been submitted successfully. Location history could not be synced. Any saved locations have been kept on this device.',
-      buttonText: 'OK',
-      onButtonPressed: () {
-        final router = GoRouter.of(context);
-        router.go(AppRouter.home);
-        context.push('${AppRouter.addExpense}?refresh=true');
-      },
+
+  } else {
+
+    debugPrint(
+      'LOCAL LOCATION CLEANUP SKIPPED',
     );
   }
 
-  Future<void> _submitPunch() async {
-    if (isLoading || _punchOutSaved) {
+  if (!mounted) return;
+
+  // ============================================================
+  // SUCCESS MESSAGE
+  // ============================================================
+
+  final String successMessage =
+      _supportsMobileTracking && !locationsUploaded
+
+          ? 'Your punch out has been submitted successfully. '
+            'Location history could not be synced. '
+            'Saved locations have been retained on this device.'
+
+          : 'Your punch out has been submitted successfully.';
+
+  debugPrint('DISPLAYING PUNCH OUT SUCCESS DIALOG');
+
+  AppDialog.show(
+    context: context,
+
+    allowBack: false,
+
+    type: DialogType.success,
+
+    title: 'Punch Out Successful',
+
+    message: successMessage,
+
+    buttonText: 'OK',
+
+    onButtonPressed: () {
+
+      if (!mounted) return;
+
+      // Retain existing Home -> Add Expense navigation.
+
+      final router = GoRouter.of(context);
+
+      router.go(AppRouter.home);
+
+      router.push(
+        '${AppRouter.addExpense}?refresh=true',
+      );
+    },
+  );
+}
+
+
+
+
+
+
+
+  // Future<void> _submitPunch() async {
+  //   if (isLoading || _punchOutSaved) {
+  //     return;
+  //   }
+
+  //   if (!_formKey.currentState!.validate()) {
+  //     return;
+  //   }
+
+  //   final vehicleState = context.read<QuickAcessBloc>().state;
+
+  //   final matchedVehicle = _getMatchedVehicle(vehicleState);
+
+  //   if (matchedVehicle == null) {
+  //     if (!mounted) {
+  //       return;
+  //     }
+
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text('Vehicle type not found', style: AppTextStyles.body),
+  //       ),
+  //     );
+
+  //     return;
+  //   }
+
+  //   final userData = await SecureStorage.instance.getUserData();
+
+  //   final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
+
+  //   if (userId == null) {
+  //     if (!mounted) {
+  //       return;
+  //     }
+
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text(
+  //           'User information not found',
+  //           style: AppTextStyles.body,
+  //         ),
+  //       ),
+  //     );
+
+  //     return;
+  //   }
+
+  //   setState(() {
+  //     isLoading = true;
+
+  //     _submissionSent = true;
+  //   });
+
+  //   try {
+  //     // -----------------------------------------------------------------------
+  //     // BATTERY
+  //     // -----------------------------------------------------------------------
+
+  //     final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
+
+  //     // -----------------------------------------------------------------------
+  //     // NETWORK
+  //     // -----------------------------------------------------------------------
+
+  //     final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
+
+  //     // -----------------------------------------------------------------------
+  //     // LOCATION
+  //     // -----------------------------------------------------------------------
+
+  //     final position = await LocationUtil.instance.getCurrentLocation();
+
+  //     String latitude = '';
+
+  //     String longitude = '';
+
+  //     String address = '';
+
+  //     if (position != null) {
+  //       latitude = position.latitude.toString();
+
+  //       longitude = position.longitude.toString();
+
+  //       address = await LocationUtil.instance.getAddress(
+  //         position.latitude,
+  //         position.longitude,
+  //       );
+  //     }
+
+  //     if (!mounted) {
+  //       return;
+  //     }
+
+  //     // -----------------------------------------------------------------------
+  //     // IMAGE
+  //     // -----------------------------------------------------------------------
+
+  //     String? closingImageBase64;
+
+  //     if (_uploadedImage != null) {
+  //       debugPrint('Closing image path: ${_uploadedImage!.path}');
+
+  //       if (await _uploadedImage!.exists()) {
+  //         final imageBytes = await _uploadedImage!.readAsBytes();
+
+  //         closingImageBase64 = base64Encode(imageBytes);
+
+  //         debugPrint(
+  //           'Closing image Base64 length: '
+  //           '${closingImageBase64.length}',
+  //         );
+  //       } else {
+  //         debugPrint('Closing image file does not exist');
+  //       }
+  //     } else {
+  //       debugPrint('Closing image: NOT SELECTED');
+  //     }
+
+  //     // -----------------------------------------------------------------------
+  //     // PUNCH OUT API EVENT
+  //     // -----------------------------------------------------------------------
+
+  //     context.read<QuickAcessBloc>().add(
+  //       PunchInOutDetailsAddEvent(
+  //         userId: userId,
+
+  //         inOutStatus: '2',
+
+  //         differenceByAndroid: '0.0',
+
+  //         locationHistoryString: '',
+
+  //         batteryInfo: batteryInfo,
+
+  //         networkInfo: networkInfo,
+
+  //         pinRemark: remarkController.text.trim(),
+
+  //         startingClosingKmAmount: closingKmController.text.trim(),
+
+  //         vehicleTypeId: matchedVehicle.vehicleTypeId,
+
+  //         route: routeController.text.trim(),
+
+  //         latitude: latitude,
+
+  //         longitude: longitude,
+
+  //         networkLatitude: latitude,
+
+  //         networkLongitude: longitude,
+
+  //         gpsLatitude: latitude,
+
+  //         gpsLongitude: longitude,
+
+  //         geoAddress: address,
+
+  //         closingKmImage: closingImageBase64,
+
+  //         activityId: '4',
+  //       ),
+  //     );
+  //   } catch (e) {
+  //     if (!mounted) {
+  //       return;
+  //     }
+
+  //     setState(() {
+  //       isLoading = false;
+
+  //       _submissionSent = false;
+  //     });
+
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text(e.toString(), style: AppTextStyles.body)),
+  //     );
+  //   }
+  // }
+
+
+ 
+// ===========================================================================
+// UPDATED: SUBMIT PUNCH OUT - WEB AND MOBILE
+// ===========================================================================
+
+Future<void> _submitPunch() async {
+
+  // ============================================================
+  // STEP 1: PREVENT DUPLICATE SUBMISSION
+  // ============================================================
+
+  if (!mounted ||
+      isLoading ||
+      _punchOutSaved ||
+      _finishingPunchOut ||
+      _isCapturingImage ||
+      _voiceActive) {
+    return;
+  }
+
+  if (_formKey.currentState?.validate() != true) {
+    return;
+  }
+
+  // ============================================================
+  // STEP 2: VEHICLE VALIDATION
+  // ============================================================
+
+  final vehicleState =
+      context.read<QuickAcessBloc>().state;
+
+  final matchedVehicle =
+      _getMatchedVehicle(vehicleState);
+
+  if (matchedVehicle == null) {
+    _showMessage('Vehicle type not found');
+    return;
+  }
+
+  final bool requiresKm =
+      _showKmFields(vehicleState);
+
+  if (requiresKm) {
+    final kmError = _validateKm(
+      closingKmController.text,
+      'Closing KM',
+    );
+
+    if (kmError != null) {
+      _showMessage(kmError);
       return;
     }
+  }
 
-    if (!_formKey.currentState!.validate()) {
-      return;
+  // ============================================================
+  // STEP 3: IMAGE VALIDATION
+  // ============================================================
+
+  if (!_hasUploadedImage) {
+    _showMessage(
+      'Please capture a valid closing photo',
+    );
+    return;
+  }
+
+  // Snapshot form values before asynchronous operations.
+
+  final pinRemark = remarkController.text.trim();
+
+  final route = routeController.text.trim();
+
+  final closingKm = closingKmController.text.trim();
+
+  if (route.isEmpty) {
+    _showMessage('Please enter route');
+    return;
+  }
+
+  // ============================================================
+  // STEP 4: START LOADING
+  // ============================================================
+
+  setState(() {
+    isLoading = true;
+    _submissionSent = false;
+    _waitingForStoreLocation = false;
+  });
+
+  String currentStep = 'USER INFORMATION';
+
+  debugPrint('======================================');
+  debugPrint('PUNCH OUT STARTED');
+  debugPrint('IS WEB: $kIsWeb');
+  debugPrint('======================================');
+
+  try {
+
+    // ==========================================================
+    // STEP 5: USER INFORMATION
+    // ==========================================================
+
+    final userData =
+        await SecureStorage.instance.getUserData();
+
+    if (!mounted) return;
+
+    final parsedUserId = int.tryParse(
+      userData?['user_id']?.toString() ?? '',
+    );
+
+    if (parsedUserId == null || parsedUserId <= 0) {
+      throw Exception('User information not found');
     }
 
-    final vehicleState = context.read<QuickAcessBloc>().state;
+    // NEW: Keep class-level userId available for history upload.
 
-    final matchedVehicle = _getMatchedVehicle(vehicleState);
+    userId = parsedUserId.toString();
 
-    if (matchedVehicle == null) {
-      if (!mounted) {
-        return;
+    // ==========================================================
+    // STEP 6: BATTERY AND NETWORK
+    // ==========================================================
+
+    String batteryInfo = '';
+    String networkInfo = '';
+
+    if (kIsWeb) {
+
+      currentStep = 'WEB BATTERY INFORMATION';
+
+      try {
+        batteryInfo = await DeviceInfoUtil.instance
+            .getBatteryInfo()
+            .timeout(const Duration(seconds: 10));
+
+      } catch (e) {
+        debugPrint('WEB BATTERY ERROR: $e');
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Vehicle type not found', style: AppTextStyles.body),
-        ),
-      );
+      if (!mounted) return;
 
-      return;
-    }
+      currentStep = 'WEB NETWORK INFORMATION';
 
-    final userData = await SecureStorage.instance.getUserData();
+      try {
+        networkInfo = await DeviceInfoUtil.instance
+            .getNetworkInfo()
+            .timeout(const Duration(seconds: 10));
 
-    final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
-
-    if (userId == null) {
-      if (!mounted) {
-        return;
+      } catch (e) {
+        debugPrint('WEB NETWORK ERROR: $e');
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'User information not found',
-            style: AppTextStyles.body,
-          ),
-        ),
-      );
+    } else {
 
-      return;
+      currentStep = 'MOBILE BATTERY INFORMATION';
+
+      batteryInfo =
+          await DeviceInfoUtil.instance.getBatteryInfo();
+
+      if (!mounted) return;
+
+      currentStep = 'MOBILE NETWORK INFORMATION';
+
+      networkInfo =
+          await DeviceInfoUtil.instance.getNetworkInfo();
     }
 
-    setState(() {
-      isLoading = true;
+    if (!mounted) return;
 
-      _submissionSent = true;
-    });
+    // ==========================================================
+    // STEP 7: CURRENT LOCATION
+    // ==========================================================
 
-    try {
-      // -----------------------------------------------------------------------
-      // BATTERY
-      // -----------------------------------------------------------------------
+    currentStep = 'CURRENT LOCATION';
 
-      final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
+    String latitude = '';
+    String longitude = '';
+    String address = '';
 
-      // -----------------------------------------------------------------------
-      // NETWORK
-      // -----------------------------------------------------------------------
+    final Position? position = kIsWeb
+        ? await LocationUtil.instance
+            .getCurrentLocation()
+            .timeout(const Duration(seconds: 45))
+        : await LocationUtil.instance.getCurrentLocation();
 
-      final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
+    if (!mounted) return;
 
-      // -----------------------------------------------------------------------
-      // LOCATION
-      // -----------------------------------------------------------------------
+    if (position != null) {
 
-      final position = await LocationUtil.instance.getCurrentLocation();
+      latitude = position.latitude.toString();
 
-      String latitude = '';
+      longitude = position.longitude.toString();
 
-      String longitude = '';
+      currentStep = 'GEO ADDRESS';
 
-      String address = '';
+      if (kIsWeb) {
 
-      if (position != null) {
-        latitude = position.latitude.toString();
+        try {
+          address = await LocationUtil.instance
+              .getAddress(
+                position.latitude,
+                position.longitude,
+              )
+              .timeout(const Duration(seconds: 15));
 
-        longitude = position.longitude.toString();
+        } catch (e) {
+          debugPrint('WEB GEO ADDRESS ERROR: $e');
+          address = '';
+        }
+
+      } else {
 
         address = await LocationUtil.instance.getAddress(
           position.latitude,
@@ -645,96 +1574,175 @@ bool get _voiceActive =>
         );
       }
 
-      if (!mounted) {
-        return;
+    } else {
+
+      debugPrint('PUNCH OUT LOCATION NOT AVAILABLE');
+
+      if (kIsWeb) {
+        throw Exception(
+          'Current location unavailable. '
+          'Please allow browser location permission.',
+        );
       }
 
-      // -----------------------------------------------------------------------
-      // IMAGE
-      // -----------------------------------------------------------------------
-
-      String? closingImageBase64;
-
-      if (_uploadedImage != null) {
-        debugPrint('Closing image path: ${_uploadedImage!.path}');
-
-        if (await _uploadedImage!.exists()) {
-          final imageBytes = await _uploadedImage!.readAsBytes();
-
-          closingImageBase64 = base64Encode(imageBytes);
-
-          debugPrint(
-            'Closing image Base64 length: '
-            '${closingImageBase64.length}',
-          );
-        } else {
-          debugPrint('Closing image file does not exist');
-        }
-      } else {
-        debugPrint('Closing image: NOT SELECTED');
-      }
-
-      // -----------------------------------------------------------------------
-      // PUNCH OUT API EVENT
-      // -----------------------------------------------------------------------
-
-      context.read<QuickAcessBloc>().add(
-        PunchInOutDetailsAddEvent(
-          userId: userId,
-
-          inOutStatus: '2',
-
-          differenceByAndroid: '0.0',
-
-          locationHistoryString: '',
-
-          batteryInfo: batteryInfo,
-
-          networkInfo: networkInfo,
-
-          pinRemark: remarkController.text.trim(),
-
-          startingClosingKmAmount: closingKmController.text.trim(),
-
-          vehicleTypeId: matchedVehicle.vehicleTypeId,
-
-          route: routeController.text.trim(),
-
-          latitude: latitude,
-
-          longitude: longitude,
-
-          networkLatitude: latitude,
-
-          networkLongitude: longitude,
-
-          gpsLatitude: latitude,
-
-          gpsLongitude: longitude,
-
-          geoAddress: address,
-
-          closingKmImage: closingImageBase64,
-
-          activityId: '4',
-        ),
-      );
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-
-        _submissionSent = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString(), style: AppTextStyles.body)),
-      );
+      // Retain existing mobile submission behavior.
     }
+
+    if (!mounted) return;
+
+    // ==========================================================
+    // STEP 8: IMAGE TO BASE64
+    // ==========================================================
+
+    currentStep = 'IMAGE TO BASE64';
+
+    final Uint8List imageBytes;
+
+    if (kIsWeb) {
+
+      // NEW: Web image bytes.
+
+      final webImage = _webUploadedImage;
+
+      if (webImage == null || webImage.isEmpty) {
+        throw Exception(
+          'Web closing photo is not ready. '
+          'Please capture the image again.',
+        );
+      }
+
+      imageBytes = webImage;
+
+    } else {
+
+      // EXISTING: Mobile image file.
+
+      final imageFile = _uploadedImage;
+
+      if (imageFile == null) {
+        throw Exception('Closing image not selected');
+      }
+
+      if (!await imageFile.exists()) {
+        throw Exception('Closing image file not found');
+      }
+
+      imageBytes = await imageFile.readAsBytes();
+    }
+
+    if (imageBytes.isEmpty) {
+      throw Exception('Closing image is empty');
+    }
+
+    final String closingImageBase64 =
+        base64Encode(imageBytes);
+
+    debugPrint(
+      'CLOSING IMAGE BASE64 LENGTH: '
+      '${closingImageBase64.length}',
+    );
+
+    if (!mounted) return;
+
+    // ==========================================================
+    // STEP 9: FINAL REQUEST DEBUG
+    // ==========================================================
+
+    debugPrint('======================================');
+    debugPrint('FINAL PUNCH OUT REQUEST');
+    debugPrint('IS WEB: $kIsWeb');
+    debugPrint('USER ID: $parsedUserId');
+    debugPrint('IN OUT STATUS: 2');
+    debugPrint('ACTIVITY ID: 4');
+    debugPrint('VEHICLE ID: ${matchedVehicle.vehicleTypeId}');
+    debugPrint('CLOSING KM: $closingKm');
+    debugPrint('LOCATION AVAILABLE: ${latitude.isNotEmpty}');
+    debugPrint('ADDRESS AVAILABLE: ${address.isNotEmpty}');
+    debugPrint('IMAGE AVAILABLE: true');
+    debugPrint('======================================');
+
+    // ==========================================================
+    // STEP 10: DISPATCH EXISTING API EVENT
+    // ==========================================================
+
+    currentStep = 'API EVENT SUBMISSION';
+
+    // NEW: Mark submission immediately before dispatch.
+
+    _submissionSent = true;
+
+    context.read<QuickAcessBloc>().add(
+      PunchInOutDetailsAddEvent(
+
+        userId: parsedUserId,
+
+        inOutStatus: '2',
+
+        differenceByAndroid: '0.0',
+
+        locationHistoryString: '',
+
+        batteryInfo: batteryInfo,
+
+        networkInfo: networkInfo,
+
+        pinRemark: pinRemark,
+
+        startingClosingKmAmount: closingKm,
+
+        vehicleTypeId: matchedVehicle.vehicleTypeId,
+
+        route: route,
+
+        latitude: latitude,
+
+        longitude: longitude,
+
+        networkLatitude: latitude,
+
+        networkLongitude: longitude,
+
+        gpsLatitude: latitude,
+
+        gpsLongitude: longitude,
+
+        geoAddress: address,
+
+        closingKmImage: closingImageBase64,
+
+        activityId: '4',
+      ),
+    );
+
+    debugPrint('PUNCH OUT EVENT DISPATCHED');
+
+    // BLoC listener handles successful submission.
+
+  } catch (e, stackTrace) {
+
+    debugPrint('======================================');
+    debugPrint('PUNCH OUT ERROR');
+    debugPrint('FAILED STEP: $currentStep');
+    debugPrint('ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
+    debugPrint('======================================');
+
+    if (!mounted) return;
+
+    setState(() {
+      isLoading = false;
+      _submissionSent = false;
+      _waitingForStoreLocation = false;
+    });
+
+    _showMessage('Failed at $currentStep: $e');
   }
+}
+
+
+
+
+
 
   // ===========================================================================
   // DISPOSE
@@ -971,15 +1979,30 @@ Future<String> _getSpeechLocale() async {
 // START LISTENING
 // =====================================================
 
-Future<void> _startListening() async {
- // if (_voiceActive || _disposed) return;
+// Future<void> _startListening() async {
+//  // if (_voiceActive || _disposed) return;
 
- if (_voiceActive ||
-    _disposed ||
-    !mounted ||
-    isLoading) {
-  return;
-}
+//  if (_voiceActive ||
+//     _disposed ||
+//     !mounted ||
+//     isLoading) {
+//   return;
+// }
+
+
+
+Future<void> _startListening() async {
+
+  // UPDATED: Prevent voice input while capturing or submitting.
+
+  if (_voiceActive ||
+      _disposed ||
+      !mounted ||
+      isLoading ||
+      _isCapturingImage ||
+      _punchOutSaved) {
+    return;
+  }
 
   if (remarkController.text.characters.length >=
       _descriptionLimit) {
@@ -1384,7 +2407,11 @@ Widget _buildRemarkCard() {
 
         maxLength: _descriptionLimit,
 
-        readOnly: _voiceActive || isLoading,
+        //readOnly: _voiceActive || isLoading,
+
+        readOnly: _voiceActive ||
+        isLoading ||
+        _punchOutSaved,
 
         keyboardType: TextInputType.multiline,
 
@@ -1503,9 +2530,18 @@ Widget _buildRemarkCard() {
                     // Start recognition only.
                     // No manual stop button.
 
-                    onPressed: _voiceActive || isLoading
-                        ? null
-                        : _startListening,
+                    // onPressed: _voiceActive || isLoading
+                    //     ? null
+                    //     : _startListening,
+
+                    onPressed: _voiceActive ||
+                        isLoading ||
+                        _isCapturingImage ||
+                        _punchOutSaved
+
+                    ? null
+
+                    : _startListening,
 
                     icon: _speechBusy
                         ? SizedBox(
@@ -1630,110 +2666,383 @@ Widget _buildRemarkCard() {
           // ===================================================================
           // LISTENER
           // ===================================================================
-          listener: (context, state) async {
-            // ---------------------------------------------------------------
-            // VEHICLE API SUCCESS
-            // ---------------------------------------------------------------
 
-            if (state.quickAccessStatus == QuickAccessStatus.success &&
-                !_submissionSent) {
-              _setMatchedVehicleAndRoute(state);
-            }
 
-            if (!_submissionSent) {
-              return;
-            }
 
-            // ---------------------------------------------------------------
-            // PUNCH OUT SUCCESS
-            // ---------------------------------------------------------------
+          // listener: (context, state) async {
+          //   // ---------------------------------------------------------------
+          //   // VEHICLE API SUCCESS
+          //   // ---------------------------------------------------------------
 
-            if (state.quickAccessStatus ==
-                    QuickAccessStatus.punchStatusSuccess &&
-                !_punchOutSaved) {
-              _punchOutSaved = true;
-              try {
-                // Punch-out is already saved. Stop tracking before taking the
-                // final history snapshot, even if its upload later fails.
-                await BackgroundLocationService.stop();
-                await Future<void>.delayed(const Duration(milliseconds: 500));
-                if (!mounted) return;
-                final dailyTranId = state.dailyTranId;
-                if (userId == null ||
-                    userId!.isEmpty ||
-                    dailyTranId == null ||
-                    dailyTranId.isEmpty) {
-                  await _finishPunchOut(locationsUploaded: false);
-                  return;
-                }
-                final strAllLocations = await _getStoredLocations();
-                if (!mounted || !context.mounted) return;
-                final locations = jsonDecode(strAllLocations) as List<dynamic>;
-                if (locations.isEmpty) {
-                  debugPrint('Punch out saved: no stored locations to upload.');
-                  await _finishPunchOut(locationsUploaded: true);
-                  return;
-                }
-                _waitingForStoreLocation = true;
-                context.read<QuickAcessBloc>().add(
-                  StoreTrackLocation(userId!, dailyTranId, strAllLocations),
-                );
-              } catch (error, stackTrace) {
-                debugPrint('Punch out saved, location sync failed: $error');
-                debugPrint('$stackTrace');
-                await _finishPunchOut(locationsUploaded: false);
-              }
-              return;
-            }
+          //   if (state.quickAccessStatus == QuickAccessStatus.success &&
+          //       !_submissionSent) {
+          //     _setMatchedVehicleAndRoute(state);
+          //   }
 
-            if (state.quickAccessStatus ==
-                    QuickAccessStatus.locationHistoryUploaded &&
-                _waitingForStoreLocation) {
-              await _finishPunchOut(locationsUploaded: true);
-              return;
-            }
+          //   if (!_submissionSent) {
+          //     return;
+          //   }
 
-            if (state.quickAccessStatus == QuickAccessStatus.failure &&
-                _punchOutSaved) {
+          //   // ---------------------------------------------------------------
+          //   // PUNCH OUT SUCCESS
+          //   // ---------------------------------------------------------------
+
+          //   if (state.quickAccessStatus ==
+          //           QuickAccessStatus.punchStatusSuccess &&
+          //       !_punchOutSaved) {
+          //     _punchOutSaved = true;
+          //     try {
+          //       // Punch-out is already saved. Stop tracking before taking the
+          //       // final history snapshot, even if its upload later fails.
+          //       await BackgroundLocationService.stop();
+          //       await Future<void>.delayed(const Duration(milliseconds: 500));
+          //       if (!mounted) return;
+          //       final dailyTranId = state.dailyTranId;
+          //       if (userId == null ||
+          //           userId!.isEmpty ||
+          //           dailyTranId == null ||
+          //           dailyTranId.isEmpty) {
+          //         await _finishPunchOut(locationsUploaded: false);
+          //         return;
+          //       }
+          //       final strAllLocations = await _getStoredLocations();
+          //       if (!mounted || !context.mounted) return;
+          //       final locations = jsonDecode(strAllLocations) as List<dynamic>;
+          //       if (locations.isEmpty) {
+          //         debugPrint('Punch out saved: no stored locations to upload.');
+          //         await _finishPunchOut(locationsUploaded: true);
+          //         return;
+          //       }
+          //       _waitingForStoreLocation = true;
+          //       context.read<QuickAcessBloc>().add(
+          //         StoreTrackLocation(userId!, dailyTranId, strAllLocations),
+          //       );
+          //     } catch (error, stackTrace) {
+          //       debugPrint('Punch out saved, location sync failed: $error');
+          //       debugPrint('$stackTrace');
+          //       await _finishPunchOut(locationsUploaded: false);
+          //     }
+          //     return;
+          //   }
+
+          //   if (state.quickAccessStatus ==
+          //           QuickAccessStatus.locationHistoryUploaded &&
+          //       _waitingForStoreLocation) {
+          //     await _finishPunchOut(locationsUploaded: true);
+          //     return;
+          //   }
+
+          //   if (state.quickAccessStatus == QuickAccessStatus.failure &&
+          //       _punchOutSaved) {
+          //     debugPrint(
+          //       'Punch out saved, location sync failed: ${state.errorMessage}',
+          //     );
+          //     await _finishPunchOut(locationsUploaded: false);
+          //     return;
+          //   }
+          //   // ---------------------------------------------------------------
+          //   // FAILURE
+          //   // ---------------------------------------------------------------
+
+          //   if (state.quickAccessStatus == QuickAccessStatus.failure) {
+          //     setState(() {
+          //       isLoading = false;
+
+          //       _submissionSent = false;
+
+          //       _waitingForStoreLocation = false;
+          //     });
+
+          //     AppDialog.show(
+          //       context: context,
+
+          //       type: DialogType.error,
+
+          //       title: 'Punch Out Failed',
+
+          //       message: state.errorMessage ?? 'Unable to submit punch out.',
+
+          //       buttonText: 'OK',
+          //     );
+          //   }
+          // },
+
+
+
+          
+            // ===========================================================================
+            // UPDATED: PUNCH OUT BLOC LISTENER
+            // ===========================================================================
+
+            listener: (context, state) async {
+
+              if (!mounted) return;
+
               debugPrint(
-                'Punch out saved, location sync failed: ${state.errorMessage}',
+                'PUNCH OUT LISTENER: ${state.quickAccessStatus}',
               );
-              await _finishPunchOut(locationsUploaded: false);
-              return;
-            }
-            // ---------------------------------------------------------------
-            // FAILURE
-            // ---------------------------------------------------------------
 
-            if (state.quickAccessStatus == QuickAccessStatus.failure) {
-              setState(() {
-                isLoading = false;
+              // ============================================================
+              // VEHICLE API SUCCESS
+              // ============================================================
 
-                _submissionSent = false;
+              if (state.quickAccessStatus ==
+                      QuickAccessStatus.success &&
+                  !_submissionSent &&
+                  !isLoading &&
+                  !_punchOutSaved) {
 
-                _waitingForStoreLocation = false;
-              });
+                _setMatchedVehicleAndRoute(state);
+              }
 
-              AppDialog.show(
-                context: context,
+              // Ignore states unrelated to active submission.
 
-                type: DialogType.error,
+              if (!_submissionSent || _finishingPunchOut) {
+                return;
+              }
 
-                title: 'Punch Out Failed',
+              // ============================================================
+              // STEP 1: PUNCH OUT API SUCCESS
+              // ============================================================
 
-                message: state.errorMessage ?? 'Unable to submit punch out.',
+              if (state.quickAccessStatus ==
+                      QuickAccessStatus.punchStatusSuccess &&
+                  !_punchOutSaved) {
 
-                buttonText: 'OK',
-              );
-            }
-          },
+                _punchOutSaved = true;
+
+                debugPrint('======================================');
+                debugPrint('PUNCH OUT API SUCCESS');
+                debugPrint('IS WEB: $kIsWeb');
+                debugPrint(
+                  'DAILY TRANSACTION ID: ${state.dailyTranId}',
+                );
+                debugPrint('======================================');
+
+                // ==========================================================
+                // NEW: WEB / DESKTOP SUCCESS
+                // ==========================================================
+
+                if (!_supportsMobileTracking) {
+
+                  debugPrint('WEB / DESKTOP PUNCH OUT SUCCESS');
+
+                  debugPrint('BACKGROUND SERVICE STOP SKIPPED');
+
+                  debugPrint('LOCAL DATABASE READ SKIPPED');
+
+                  debugPrint('LOCATION HISTORY UPLOAD SKIPPED');
+
+                  // No native location history was uploaded.
+
+                  await _finishPunchOut(
+                    locationsUploaded: false,
+                  );
+
+                  return;
+                }
+
+                // ==========================================================
+                // EXISTING: ANDROID / IOS LOCATION HISTORY
+                // ==========================================================
+
+                try {
+
+                  // STEP 2: STOP BACKGROUND LOCATION TRACKING
+
+                  debugPrint('STOPPING BACKGROUND LOCATION SERVICE');
+
+                  await BackgroundLocationService.stop()
+                      .timeout(const Duration(seconds: 10));
+
+                  // Retain existing short delay.
+
+                  await Future<void>.delayed(
+                    const Duration(milliseconds: 500),
+                  );
+
+                  if (!mounted || !context.mounted) return;
+
+                  // STEP 3: VALIDATE TRANSACTION INFORMATION
+
+                  final dailyTranId = state.dailyTranId;
+
+                  if (userId == null ||
+                      userId!.isEmpty ||
+                      dailyTranId == null ||
+                      dailyTranId.isEmpty) {
+
+                    debugPrint(
+                      'LOCATION HISTORY: Missing transaction details',
+                    );
+
+                    await _finishPunchOut(
+                      locationsUploaded: false,
+                    );
+
+                    return;
+                  }
+
+                  // STEP 4: READ STORED LOCATIONS
+
+                  final strAllLocations =
+                      await _getStoredLocations()
+                          .timeout(const Duration(seconds: 15));
+
+                  if (!mounted || !context.mounted) return;
+
+                  final locations =
+                      jsonDecode(strAllLocations) as List<dynamic>;
+
+                  debugPrint(
+                    'TOTAL STORED LOCATIONS: ${locations.length}',
+                  );
+
+                  // STEP 5: NO STORED LOCATIONS
+
+                  if (locations.isEmpty) {
+
+                    debugPrint(
+                      'Punch out saved: No stored locations to upload',
+                    );
+
+                    // No upload or cleanup necessary.
+
+                    await _finishPunchOut(
+                      locationsUploaded: false,
+                    );
+
+                    return;
+                  }
+
+                  // STEP 6: UPLOAD LOCATION HISTORY
+
+                  _waitingForStoreLocation = true;
+
+                  debugPrint('UPLOADING LOCATION HISTORY');
+
+                  context.read<QuickAcessBloc>().add(
+                    StoreTrackLocation(
+                      userId!,
+                      dailyTranId,
+                      strAllLocations,
+                    ),
+                  );
+
+                } catch (error, stackTrace) {
+
+                  debugPrint(
+                    'Punch out saved, location sync failed: $error',
+                  );
+
+                  debugPrint('STACK TRACE: $stackTrace');
+
+                  // Attendance is already successful.
+                  // Do not report Punch Out as failed.
+
+                  await _finishPunchOut(
+                    locationsUploaded: false,
+                  );
+                }
+
+                return;
+              }
+
+              // ============================================================
+              // STEP 7: MOBILE LOCATION HISTORY UPLOAD SUCCESS
+              // ============================================================
+
+              if (state.quickAccessStatus ==
+                      QuickAccessStatus.locationHistoryUploaded &&
+                  _waitingForStoreLocation) {
+
+                debugPrint('LOCATION HISTORY UPLOAD SUCCESS');
+
+                await _finishPunchOut(
+                  locationsUploaded: true,
+                );
+
+                return;
+              }
+
+              // ============================================================
+              // STEP 8: MOBILE LOCATION HISTORY UPLOAD FAILURE
+              // ============================================================
+
+              if (state.quickAccessStatus ==
+                      QuickAccessStatus.failure &&
+                  _punchOutSaved &&
+                  _waitingForStoreLocation) {
+
+                debugPrint(
+                  'LOCATION HISTORY UPLOAD FAILED: '
+                  '${state.errorMessage}',
+                );
+
+                // Keep saved locations for future sync.
+                // Attendance was already saved.
+
+                await _finishPunchOut(
+                  locationsUploaded: false,
+                );
+
+                return;
+              }
+
+              // ============================================================
+              // STEP 9: ACTUAL PUNCH OUT API FAILURE
+              // ============================================================
+
+              if (state.quickAccessStatus ==
+                      QuickAccessStatus.failure &&
+                  !_punchOutSaved) {
+
+                if (!mounted) return;
+
+                setState(() {
+                  isLoading = false;
+                  _submissionSent = false;
+                  _waitingForStoreLocation = false;
+                  _finishingPunchOut = false;
+                });
+
+                debugPrint(
+                  'PUNCH OUT API FAILED: ${state.errorMessage}',
+                );
+
+                AppDialog.show(
+                  context: context,
+
+                  type: DialogType.error,
+
+                  title: 'Punch Out Failed',
+
+                  message: state.errorMessage ??
+                      'Unable to submit punch out.',
+
+                  buttonText: 'OK',
+                );
+              }
+            },
+
+
+
+
+
 
           // ===================================================================
           // UI
           // ===================================================================
           builder: (context, vehicleState) {
+
+            // final showKmFields =
+            //     _getMatchedVehicle(vehicleState)?.openingClosingKm != '0';
+
+
+            // UPDATED: Use common KM visibility function.
+
             final showKmFields =
-                _getMatchedVehicle(vehicleState)?.openingClosingKm != '0';
+                _showKmFields(vehicleState);
 
             return Form(
               key: _formKey,
@@ -1885,12 +3194,55 @@ Widget _buildRemarkCard() {
 
                           SizedBox(height: 7.h),
 
+
+
+
+                          // FormField<bool>(
+                          //   initialValue: _uploadedImage != null,
+
+                          //   validator: (_) {
+                          //     if (_uploadedImage == null) {
+                          //       return 'Please upload an image';
+                          //     }
+
+                          //     return null;
+                          //   },
+
+                          //   builder: (field) {
+                          //     return Column(
+                          //       crossAxisAlignment: CrossAxisAlignment.start,
+
+                          //       children: [
+                          //         _uploadPhotoCard(),
+
+                          //         if (field.hasError) ...[
+                          //           SizedBox(height: 5.h),
+
+                          //           _errorMessage(field.errorText!),
+                          //         ],
+                          //       ],
+                          //     );
+                          //   },
+                          // ),
+
+
+                           // UPDATED: WEB AND MOBILE PHOTO VALIDATION
+
                           FormField<bool>(
-                            initialValue: _uploadedImage != null,
+                            initialValue: _hasUploadedImage,
 
                             validator: (_) {
-                              if (_uploadedImage == null) {
-                                return 'Please upload an image';
+                              if (!_hasUploadedImage) {
+
+                                if (_isCapturingImage) {
+                                  return 'Please wait for photo processing';
+                                }
+
+                                if (_hasPreviewImage) {
+                                  return 'Photo GPS processing failed. Retake photo.';
+                                }
+
+                                return 'Please capture a closing photo';
                               }
 
                               return null;
@@ -1912,6 +3264,9 @@ Widget _buildRemarkCard() {
                               );
                             },
                           ),
+
+
+
                         ],
                       ),
                     ),
@@ -1929,6 +3284,34 @@ Widget _buildRemarkCard() {
       ),
     );
   }
+
+
+
+
+  // NEW: Common KM field visibility for Android, iOS and Web.
+
+bool _showKmFields(QuickAccessState state) {
+  final vehicle = _getMatchedVehicle(state);
+
+  if (vehicle == null) {
+    debugPrint('No matching vehicle found. Showing KM fields.');
+    return true;
+  }
+
+  final kmStatus = vehicle.openingClosingKm.trim();
+
+  final bool show = kmStatus != '0';
+
+  debugPrint('======================================');
+  debugPrint('VEHICLE ID: ${vehicle.vehicleTypeId}');
+  debugPrint('VEHICLE NAME: ${vehicle.vehicleType}');
+  debugPrint('OPENING CLOSING KM: $kmStatus');
+  debugPrint('SHOW KM FIELDS: $show');
+  debugPrint('======================================');
+
+  return show;
+}
+
 
   // ===========================================================================
   // COMPACT HEADER
@@ -2248,61 +3631,149 @@ Widget _buildRemarkCard() {
   // KM VALIDATION
   // ===========================================================================
 
-  String? _validateKm(String? value, String fieldName) {
-    final text = value?.trim() ?? '';
 
-    if (text.isEmpty) {
-      return 'Please enter $fieldName';
-    }
 
-    final km = double.tryParse(text);
+  // String? _validateKm(String? value, String fieldName) {
+  //   final text = value?.trim() ?? '';
 
-    if (km == null) {
-      return 'Please enter a valid $fieldName';
-    }
+  //   if (text.isEmpty) {
+  //     return 'Please enter $fieldName';
+  //   }
 
-    final openingText = openingKmController.text.trim();
+  //   final km = double.tryParse(text);
 
-    final openingKm = double.tryParse(openingText);
+  //   if (km == null) {
+  //     return 'Please enter a valid $fieldName';
+  //   }
 
-    if (openingKm != null && km < openingKm) {
-      return 'Closing KM Cannot Be Less Than Opening KM';
-    }
+  //   final openingText = openingKmController.text.trim();
 
-    return null;
+  //   final openingKm = double.tryParse(openingText);
+
+  //   if (openingKm != null && km < openingKm) {
+  //     return 'Closing KM Cannot Be Less Than Opening KM';
+  //   }
+
+  //   return null;
+  // }
+
+
+
+String? _validateKm(
+  String? value,
+  String fieldName,
+) {
+  final text = value?.trim() ?? '';
+
+  if (text.isEmpty) {
+    return 'Please enter $fieldName';
   }
+
+  final km = double.tryParse(text);
+
+  // UPDATED: Validate finite, non-negative numbers.
+
+  if (km == null || !km.isFinite || km < 0) {
+    return 'Please enter a valid $fieldName';
+  }
+
+  final openingText =
+      openingKmController.text.trim();
+
+  final openingKm =
+      double.tryParse(openingText);
+
+  if (openingKm != null &&
+      openingKm.isFinite &&
+      km < openingKm) {
+
+    return 'Closing KM Cannot Be Less Than Opening KM';
+  }
+
+  return null;
+}
+
+
 
   // ===========================================================================
   // PHOTO CARD
   // ===========================================================================
 
-  Widget _uploadPhotoCard() {
-    return Container(
-      width: double.infinity,
 
-      padding: EdgeInsets.all(9.w),
 
-      decoration: BoxDecoration(
-        color: context.appCard,
+  // Widget _uploadPhotoCard() {
+  //   return Container(
+  //     width: double.infinity,
 
-        borderRadius: BorderRadius.circular(16.r),
+  //     padding: EdgeInsets.all(9.w),
 
-        border: Border.all(color: context.appBorder),
+  //     decoration: BoxDecoration(
+  //       color: context.appCard,
 
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
+  //       borderRadius: BorderRadius.circular(16.r),
 
-            blurRadius: 9,
+  //       border: Border.all(color: context.appBorder),
 
-            offset: const Offset(0, 3),
-          ),
-        ],
+  //       boxShadow: [
+  //         BoxShadow(
+  //           color: Colors.black.withValues(alpha: 0.025),
+
+  //           blurRadius: 9,
+
+  //           offset: const Offset(0, 3),
+  //         ),
+  //       ],
+  //     ),
+
+  //     child: _uploadedImage == null ? _emptyPhotoView() : _selectedPhotoView(),
+  //   );
+  // }
+
+
+Widget _uploadPhotoCard() {
+  return Container(
+    width: double.infinity,
+
+    padding: EdgeInsets.all(9.w),
+
+    decoration: BoxDecoration(
+      color: context.appCard,
+
+      borderRadius: BorderRadius.circular(16.r),
+
+      border: Border.all(
+        color: context.appBorder,
       ),
 
-      child: _uploadedImage == null ? _emptyPhotoView() : _selectedPhotoView(),
-    );
-  }
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.025),
+          blurRadius: 9,
+          offset: const Offset(0, 3),
+        ),
+      ],
+    ),
+
+    // UPDATED: Cross-platform preview.
+
+    child: _hasPreviewImage
+
+        ? _selectedPhotoView()
+
+        : _isCapturingImage
+
+            ? SizedBox(
+                height: 180.h,
+                child: const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              )
+
+            : _emptyPhotoView(),
+  );
+}
+
+
 
   // ===========================================================================
   // EMPTY PHOTO
@@ -2310,7 +3781,12 @@ Widget _buildRemarkCard() {
 
   Widget _emptyPhotoView() {
     return InkWell(
-      onTap: _captureImage,
+     // onTap: _captureImage,
+
+      // UPDATED
+    onTap: _canCaptureImage
+    ? _captureImage
+    : null,
 
       borderRadius: BorderRadius.circular(13.r),
 
@@ -2414,176 +3890,391 @@ Widget _buildRemarkCard() {
   // SELECTED PHOTO
   // ===========================================================================
 
-  Widget _selectedPhotoView() {
-    return Column(
-      children: [
-        Stack(
-          children: [
-            // ClipRRect(
-            //   borderRadius: BorderRadius.circular(13.r),
 
-            //   child: Image.file(
-            //     _uploadedImage!,
 
-            //     width: double.infinity,
+  // Widget _selectedPhotoView() {
+  //   return Column(
+  //     children: [
+  //       Stack(
+  //         children: [
+          
+  //           // CHANGED - Full-width image without side blank space.
+  //           ClipRRect(
+  //             borderRadius: BorderRadius.circular(13.r),
+  //             child: Image.file(
+  //               _uploadedImage!,
+  //               key: ValueKey(_uploadedImage!.path),
+  //               width: double.infinity,
 
-            //     height: 180.h,
+  //               // REMOVED fixed height: 180.h
+  //               height: 260.h,
+  //               fit: BoxFit.fitWidth,
 
-            //     fit: BoxFit.cover,
-            //   ),
-            // ),
+  //               alignment: Alignment.center,
+  //               gaplessPlayback: false,
+  //             ),
+  //           ),
 
-            // CHANGED - Full-width image without side blank space.
-            ClipRRect(
-              borderRadius: BorderRadius.circular(13.r),
-              child: Image.file(
-                _uploadedImage!,
-                key: ValueKey(_uploadedImage!.path),
-                width: double.infinity,
+  //           // ---------------------------------------------------------------
+  //           // PHOTO ADDED
+  //           // ---------------------------------------------------------------
+  //           Positioned(
+  //             top: 7.h,
 
-                // REMOVED fixed height: 180.h
-                height: 260.h,
-                fit: BoxFit.fitWidth,
+  //             left: 7.w,
 
-                alignment: Alignment.center,
-                gaplessPlayback: false,
+  //             child: Container(
+  //               padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+
+  //               decoration: BoxDecoration(
+  //                 color: Colors.black.withValues(alpha: 0.55),
+
+  //                 borderRadius: BorderRadius.circular(14.r),
+  //               ),
+
+  //               child: Row(
+  //                 mainAxisSize: MainAxisSize.min,
+
+  //                 children: [
+  //                   Icon(
+  //                     Icons.check_circle_rounded,
+
+  //                     color: const Color(0xFF7DFFA9),
+
+  //                     size: 12.sp,
+  //                   ),
+
+  //                   SizedBox(width: 4.w),
+
+  //                   Text(
+  //                     'Photo Added',
+
+  //                     style: AppTextStyles.badge.copyWith(color: Colors.white),
+  //                   ),
+  //                 ],
+  //               ),
+  //             ),
+  //           ),
+
+  //           // ---------------------------------------------------------------
+  //           // CAMERA
+  //           // ---------------------------------------------------------------
+  //           Positioned(
+  //             top: 7.h,
+
+  //             right: 7.w,
+
+  //             child: Material(
+  //               color: Colors.transparent,
+
+  //               child: InkWell(
+  //                 onTap: _captureImage,
+
+  //                 borderRadius: BorderRadius.circular(50.r),
+
+  //                 child: Container(
+  //                   width: 30.w,
+
+  //                   height: 30.w,
+
+  //                   decoration: BoxDecoration(
+  //                     color: Colors.black.withValues(alpha: 0.55),
+
+  //                     shape: BoxShape.circle,
+  //                   ),
+
+  //                   child: Icon(
+  //                     Icons.camera_alt_rounded,
+
+  //                     color: Colors.white,
+
+  //                     size: 15.sp,
+  //                   ),
+  //                 ),
+  //               ),
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+
+  //       SizedBox(height: 6.h),
+
+  //       // -------------------------------------------------------------------
+  //       // RETAKE
+  //       // -------------------------------------------------------------------
+  //       InkWell(
+  //         onTap: _captureImage,
+
+  //         borderRadius: BorderRadius.circular(10.r),
+
+  //         child: Container(
+  //           width: double.infinity,
+
+  //           padding: EdgeInsets.symmetric(vertical: 7.h),
+
+  //           decoration: BoxDecoration(
+  //             color: Color.alphaBlend(
+  //               context.appPrimary.withValues(alpha: 0.1),
+  //               context.appCard,
+  //             ),
+
+  //             borderRadius: BorderRadius.circular(10.r),
+  //           ),
+
+  //           child: Row(
+  //             mainAxisAlignment: MainAxisAlignment.center,
+
+  //             children: [
+  //               Icon(
+  //                 Icons.refresh_rounded,
+
+  //                 color: context.appPrimary,
+
+  //                 size: 15.sp,
+  //               ),
+
+  //               SizedBox(width: 5.w),
+
+  //               Text(
+  //                 'Retake Photo',
+
+  //                 style: AppTextStyles.labelSmall.copyWith(
+  //                   color: context.appPrimary,
+  //                 ),
+  //               ),
+  //             ],
+  //           ),
+  //         ),
+  //       ),
+  //     ],
+  //   );
+  // }
+
+
+
+
+Widget _selectedPhotoView() {
+  return Column(
+    children: [
+      Stack(
+        children: [
+
+          // =====================================================
+          // UPDATED: CROSS-PLATFORM IMAGE PREVIEW
+          // =====================================================
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(13.r),
+
+            child: kIsWeb
+
+                ? Image.memory(
+                    _webPreviewImage!,
+
+                    key: ValueKey(_webPreviewImage),
+
+                    width: double.infinity,
+
+                    height: 260.h,
+
+                    fit: BoxFit.contain,
+
+                    alignment: Alignment.center,
+
+                    gaplessPlayback: false,
+
+                    filterQuality: FilterQuality.high,
+
+                    errorBuilder: (
+                      context,
+                      error,
+                      stackTrace,
+                    ) {
+                      return SizedBox(
+                        height: 260.h,
+                        child: const Center(
+                          child: Text(
+                            'Unable to display image',
+                          ),
+                        ),
+                      );
+                    },
+                  )
+
+                : Image.file(
+                    _uploadedImage!,
+
+                    key: ValueKey(_uploadedImage!.path),
+
+                    width: double.infinity,
+
+                    height: 260.h,
+
+                    fit: BoxFit.fitWidth,
+
+                    alignment: Alignment.center,
+
+                    gaplessPlayback: false,
+                  ),
+          ),
+
+          // =====================================================
+          // UPDATED: PHOTO STATUS
+          // =====================================================
+
+          Positioned(
+            top: 7.h,
+            left: 7.w,
+
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: 8.w,
+                vertical: 4.h,
               ),
-            ),
 
-            // ---------------------------------------------------------------
-            // PHOTO ADDED
-            // ---------------------------------------------------------------
-            Positioned(
-              top: 7.h,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
 
-              left: 7.w,
-
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-
-                  borderRadius: BorderRadius.circular(14.r),
-                ),
-
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-
-                      color: const Color(0xFF7DFFA9),
-
-                      size: 12.sp,
-                    ),
-
-                    SizedBox(width: 4.w),
-
-                    Text(
-                      'Photo Added',
-
-                      style: AppTextStyles.badge.copyWith(color: Colors.white),
-                    ),
-                  ],
-                ),
+                borderRadius: BorderRadius.circular(14.r),
               ),
-            ),
 
-            // ---------------------------------------------------------------
-            // CAMERA
-            // ---------------------------------------------------------------
-            Positioned(
-              top: 7.h,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
 
-              right: 7.w,
+                children: [
+                  Icon(
+                    _hasUploadedImage
+                        ? Icons.check_circle_rounded
+                        : Icons.info_outline_rounded,
 
-              child: Material(
-                color: Colors.transparent,
+                    color: _hasUploadedImage
+                        ? const Color(0xFF7DFFA9)
+                        : Colors.orangeAccent,
 
-                child: InkWell(
-                  onTap: _captureImage,
+                    size: 12.sp,
+                  ),
 
-                  borderRadius: BorderRadius.circular(50.r),
+                  SizedBox(width: 4.w),
 
-                  child: Container(
-                    width: 30.w,
+                  Text(
+                    _hasUploadedImage
 
-                    height: 30.w,
+                        ? 'Photo Added'
 
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
+                        : _isCapturingImage
 
-                      shape: BoxShape.circle,
-                    ),
+                            ? 'Processing GPS...'
 
-                    child: Icon(
-                      Icons.camera_alt_rounded,
+                            : 'GPS Processing Failed',
 
+                    style: AppTextStyles.badge.copyWith(
                       color: Colors.white,
-
-                      size: 15.sp,
                     ),
                   ),
-                ),
+                ],
               ),
-            ),
-          ],
-        ),
-
-        SizedBox(height: 6.h),
-
-        // -------------------------------------------------------------------
-        // RETAKE
-        // -------------------------------------------------------------------
-        InkWell(
-          onTap: _captureImage,
-
-          borderRadius: BorderRadius.circular(10.r),
-
-          child: Container(
-            width: double.infinity,
-
-            padding: EdgeInsets.symmetric(vertical: 7.h),
-
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                context.appPrimary.withValues(alpha: 0.1),
-                context.appCard,
-              ),
-
-              borderRadius: BorderRadius.circular(10.r),
-            ),
-
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-
-              children: [
-                Icon(
-                  Icons.refresh_rounded,
-
-                  color: context.appPrimary,
-
-                  size: 15.sp,
-                ),
-
-                SizedBox(width: 5.w),
-
-                Text(
-                  'Retake Photo',
-
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: context.appPrimary,
-                  ),
-                ),
-              ],
             ),
           ),
+
+          // =====================================================
+          // EXISTING CAMERA BUTTON
+          // =====================================================
+
+          Positioned(
+            top: 7.h,
+            right: 7.w,
+
+            child: Material(
+              color: Colors.transparent,
+
+              child: InkWell(
+                onTap: _canCaptureImage
+                    ? _captureImage
+                    : null,
+
+                borderRadius: BorderRadius.circular(50.r),
+
+                child: Container(
+                  width: 30.w,
+                  height: 30.w,
+
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(
+                      alpha: 0.55,
+                    ),
+
+                    shape: BoxShape.circle,
+                  ),
+
+                  child: Icon(
+                    Icons.camera_alt_rounded,
+                    color: Colors.white,
+                    size: 15.sp,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+
+      SizedBox(height: 6.h),
+
+      // =========================================================
+      // RETAKE PHOTO
+      // =========================================================
+
+      InkWell(
+        onTap: _canCaptureImage
+            ? _captureImage
+            : null,
+
+        borderRadius: BorderRadius.circular(10.r),
+
+        child: Container(
+          width: double.infinity,
+
+          padding: EdgeInsets.symmetric(vertical: 7.h),
+
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(
+              context.appPrimary.withValues(alpha: 0.1),
+              context.appCard,
+            ),
+
+            borderRadius: BorderRadius.circular(10.r),
+          ),
+
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+
+            children: [
+              Icon(
+                Icons.refresh_rounded,
+
+                color: context.appPrimary,
+
+                size: 15.sp,
+              ),
+
+              SizedBox(width: 5.w),
+
+              Text(
+                'Retake Photo',
+
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: context.appPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
+}
+
+
 
   // ===========================================================================
   // ERROR MESSAGE
@@ -2634,18 +4325,52 @@ Widget _buildRemarkCard() {
   // BOTTOM BUTTON
   // ===========================================================================
 
-  Widget _bottomSubmitSection() {
-    final vehicle = _getMatchedVehicle(context.read<QuickAcessBloc>().state);
-    final requiresKm = vehicle?.openingClosingKm != '0';
-    final canSubmit =
-        vehicle != null &&
-        routeController.text.trim().isNotEmpty &&
-        _uploadedImage != null &&
-        (!requiresKm ||
-            _validateKm(closingKmController.text, 'Closing KM') == null) &&
-        !isLoading &&
-        !_punchOutSaved;
-    return Container(
+  // Widget _bottomSubmitSection() {
+  //   final vehicle = _getMatchedVehicle(context.read<QuickAcessBloc>().state);
+  //   final requiresKm = vehicle?.openingClosingKm != '0';
+  //   final canSubmit =
+  //       vehicle != null &&
+  //       routeController.text.trim().isNotEmpty &&
+  //       _uploadedImage != null &&
+  //       (!requiresKm ||
+  //           _validateKm(closingKmController.text, 'Closing KM') == null) &&
+  //       !isLoading &&
+  //       !_punchOutSaved;
+  //   return Container(
+
+
+Widget _bottomSubmitSection() {
+
+  final vehicleState =
+      context.read<QuickAcessBloc>().state;
+
+  final vehicle =
+      _getMatchedVehicle(vehicleState);
+
+  final bool requiresKm =
+      _showKmFields(vehicleState);
+
+  // UPDATED: WEB AND MOBILE SUBMISSION VALIDATION.
+
+  final bool canSubmit =
+      vehicle != null &&
+      routeController.text.trim().isNotEmpty &&
+      _hasUploadedImage &&
+      (
+        !requiresKm ||
+        _validateKm(
+          closingKmController.text,
+          'Closing KM',
+        ) == null
+      ) &&
+      !isLoading &&
+      !_isCapturingImage &&
+      !_voiceActive &&
+      !_punchOutSaved &&
+      !_finishingPunchOut;
+
+  return Container(
+
       padding: EdgeInsets.fromLTRB(14.w, 7.h, 14.w, 8.h),
 
       decoration: BoxDecoration(
@@ -2713,25 +4438,6 @@ Widget _buildRemarkCard() {
                     children: [
                       Icon(Icons.fingerprint_rounded, size: 18.sp),
 
-                      // Container(
-                      //   width: 28.w,
-
-                      //   height: 28.w,
-
-                      //   decoration: BoxDecoration(
-                      //     color: context.appOnPrimary.withValues(alpha: 0.15),
-
-                      //     borderRadius: BorderRadius.circular(8.r),
-                      //   ),
-
-                      //   child: Icon(
-                      //     Icons.logout_rounded,
-
-                      //     color: context.appOnPrimary,
-
-                      //     size: 16.sp,
-                      //   ),
-                      // ),
                       SizedBox(width: 8.w),
 
                       Text(
@@ -2752,4 +4458,8 @@ Widget _buildRemarkCard() {
       ),
     );
   }
+
+
+
+
 }

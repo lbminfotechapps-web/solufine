@@ -19,6 +19,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+// NEW START
+
+import 'package:solufine/core/responsive/platform_layout.dart';
+import 'package:solufine/features/home/presentation/desktop/desktop_theme.dart';
+import 'package:solufine/features/home/presentation/desktop/desktop_navigation_sidebar.dart';
+import 'package:solufine/core/di/fertilizer_di.dart';
+
+// NEW END
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.navigationShell});
 
@@ -31,6 +40,15 @@ class HomeShell extends StatefulWidget {
 //class HomeShellState extends State<HomeShell> {
 
 class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+
+
+  // NEW START
+
+bool _desktopSidebarCollapsed = false;
+final GlobalKey<ScaffoldState> _desktopScaffoldKey =
+    GlobalKey<ScaffoldState>();
+// NEW END
+
   GoRouterDelegate? _routerDelegate;
   late final AuthProvider _authProvider;
 
@@ -43,7 +61,20 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool _isAutoLoggingOut = false;
   bool _refreshPending = false;
 
-  List<int> get _visibleTabIndices => _userId > 0 ? [0, 1, 2, 3] : [0, 3];
+ // List<int> get _visibleTabIndices => _userId > 0 ? [0, 1, 2, 3] : [0, 3];
+
+  // UPDATED
+List<int> get _visibleTabIndices {
+  if (_userId <= 0) {
+    return [0, 3];
+  }
+
+  if (PlatformLayout.isDesktopLayout) {
+    return [0, 1, 2, 3, 4];
+  }
+
+  return [0, 1, 2, 3];
+}
 
   int _userId = 0;
   String _username = 'user';
@@ -56,29 +87,253 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// during the same frame.
   bool _homeRefreshScheduled = false;
 
+  // static const _tabs = [
+  //   // INDEX 0
+  //   (path: AppRouter.home, icon: Icons.home_rounded, label: 'Home'),
+
+  //   // INDEX 1
+  //   (
+  //     path: AppRouter.followup,
+  //     icon: Icons.assignment_rounded,
+  //     label: 'Follow up',
+  //   ),
+
+  //   (
+  //     path: AppRouter.reportPage,
+  //     icon: Icons.bar_chart_rounded,
+  //     label: 'Report',
+  //   ),
+
+  //   (
+  //     path: AppRouter.products,
+  //     icon: Icons.inventory_2_rounded,
+  //     label: 'Products',
+  //   ),
+  // ];
+
+
   static const _tabs = [
-    // INDEX 0
-    (path: AppRouter.home, icon: Icons.home_rounded, label: 'Home'),
 
-    // INDEX 1
-    (
-      path: AppRouter.followup,
-      icon: Icons.assignment_rounded,
-      label: 'Follow up',
-    ),
+  // INDEX 0
+  (
+    path: AppRouter.home,
+    icon: Icons.home_rounded,
+    label: 'Home',
+  ),
 
-    (
-      path: AppRouter.reportPage,
-      icon: Icons.bar_chart_rounded,
-      label: 'Report',
-    ),
+  // INDEX 1
+  (
+    path: AppRouter.followup,
+    icon: Icons.assignment_rounded,
+    label: 'Follow up',
+  ),
 
-    (
-      path: AppRouter.products,
-      icon: Icons.inventory_2_rounded,
-      label: 'Products',
-    ),
-  ];
+  // INDEX 2
+  (
+    path: AppRouter.reportPage,
+    icon: Icons.bar_chart_rounded,
+    label: 'Report',
+  ),
+
+  // INDEX 3
+  (
+    path: AppRouter.products,
+    icon: Icons.inventory_2_rounded,
+    label: 'Products',
+  ),
+
+  // NEW: INDEX 4
+  (
+    path: AppRouter.ai,
+    icon: Icons.auto_awesome_rounded,
+    label: 'AI Assistant',
+  ),
+];
+
+
+
+  // NEW
+void toggleDesktopSidebar() {
+
+  if (MediaQuery.sizeOf(context).width < 900) {
+
+    final scaffold = _desktopScaffoldKey.currentState;
+
+    if (scaffold?.isDrawerOpen == true) {
+      scaffold?.closeDrawer();
+    } else {
+      scaffold?.openDrawer();
+    }
+
+    return;
+  }
+
+  setState(() {
+    _desktopSidebarCollapsed =
+        !_desktopSidebarCollapsed;
+  });
+}
+
+// NEW
+Future<void> _openDesktopFertilizer() async {
+
+  await initFertilizerDi();
+
+  if (!mounted) return;
+
+  context.push(
+    AppRouter.fertilizerCalculator,
+  );
+}
+
+// NEW
+Future<void> _desktopLogout() async {
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+
+    builder: (dialogContext) {
+      return AlertDialog(
+        title: const Text('Logout'),
+
+        content: const Text(
+          'Are you sure you want to logout?',
+        ),
+
+        actions: [
+
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop(false);
+            },
+
+            child: const Text('CANCEL'),
+          ),
+
+          ElevatedButton(
+            style: DesktopTheme.primaryButtonStyle,
+
+            onPressed: () {
+              Navigator.of(dialogContext).pop(true);
+            },
+
+            child: const Text('LOGOUT'),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (confirmed != true || !mounted) return;
+
+  try {
+
+    await _authProvider.logout();
+
+    if (!mounted) return;
+
+    context.go(AppRouter.login);
+
+  } catch (e) {
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to logout. Please try again.'),
+      ),
+    );
+  }
+}
+
+
+// ============================================================
+// NEW: DESKTOP NAVIGATION SIDEBAR
+// ============================================================
+
+Widget _buildDesktopSidebar({
+  required bool collapsed,
+  bool drawer = false,
+}) {
+
+  void navigate(VoidCallback action) {
+
+    if (drawer) {
+      _desktopScaffoldKey.currentState?.closeDrawer();
+    }
+
+    action();
+  }
+
+  return DesktopNavigationSidebar(
+
+    collapsed: collapsed,
+
+    selectedIndex:
+        widget.navigationShell.currentIndex,
+
+    isLoggedIn: _userId > 0,
+
+    username: _username,
+
+    // ================================================
+    // EXISTING NAVIGATION BRANCHES
+    // ================================================
+
+    onTabSelected: (branchIndex) {
+
+      final position =
+          _visibleTabIndices.indexOf(branchIndex);
+
+      if (position < 0) return;
+
+      navigate(() {
+        _onTabTapped(position);
+      });
+    },
+
+    // AI ASSISTANT
+    onAiTap: () {
+      navigate(() {
+        _onAiTapped();
+      });
+    },
+
+    // SIDEBAR COLLAPSE
+    onToggle: toggleDesktopSidebar,
+
+    // PROFILE
+    onProfile: () {
+      navigate(() {
+        context.push(AppRouter.profile);
+      });
+    },
+
+    // LOGIN
+    onLogin: () {
+      navigate(() {
+        context.push(AppRouter.login);
+      });
+    },
+
+    // LOGOUT
+    onLogout: () {
+      navigate(() {
+        _desktopLogout();
+      });
+    },
+
+    // FERTILIZER
+    onFertilizer: () {
+      navigate(() {
+        _openDesktopFertilizer();
+      });
+    },
+  );
+}
+
+
+
 
   // @override
   // void initState() {
@@ -585,52 +840,358 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _onAiTapped() async {
-    if (await _checkStoredSession() || !mounted) return;
-    context.push(AppRouter.ai);
-  }
+  // Future<void> _onAiTapped() async {
+  //   if (await _checkStoredSession() || !mounted) return;
+  //   context.push(AppRouter.ai);
+  // }
 
-  Future<void> _onTabTapped(int index) async {
-    final visibleTabIndices = _visibleTabIndices;
-    if (index < 0 || index >= visibleTabIndices.length) {
-      return;
+
+
+// UPDATED
+Future<void> _onAiTapped() async {
+  if (_userId <= 0) return;
+
+  // WEB AND DESKTOP
+  if (PlatformLayout.isDesktopLayout) {
+
+    final index = _visibleTabIndices.indexOf(4);
+
+    if (index >= 0) {
+      await _onTabTapped(index);
     }
 
-    final branchIndex = visibleTabIndices[index];
-    if (branchIndex != 0 && await _checkStoredSession()) return;
-    if (!mounted || _isAutoLoggingOut) return;
-
-    final currentIndex = widget.navigationShell.currentIndex;
-    // Refresh on every tap, including the active tab. Record the destination
-    // first to avoid a duplicate Home refresh from the route listener.
-    _lastLocation = _tabs[branchIndex].path;
-    switch (branchIndex) {
-      case 0:
-        _refreshHome();
-        break;
-      case 1:
-        TabRefresh.followup.refresh();
-        break;
-      case 2:
-        TabRefresh.products.refresh();
-        break;
-    }
-
-    debugPrint('======================================');
-    debugPrint('BOTTOM NAVIGATION');
-    debugPrint('CURRENT INDEX : $currentIndex');
-    debugPrint('NEW INDEX     : $index');
-    debugPrint('======================================');
-
-    // ----------------------------------------------------------
-    // CHANGE TAB
-    // ----------------------------------------------------------
-
-    widget.navigationShell.goBranch(
-      branchIndex,
-      initialLocation: branchIndex == currentIndex,
-    );
+    return;
   }
+
+  // EXISTING MOBILE FUNCTIONALITY
+  if (await _checkStoredSession() || !mounted) {
+    return;
+  }
+
+  context.push(AppRouter.ai);
+}
+
+
+  // Future<void> _onTabTapped(int index) async {
+  //   final visibleTabIndices = _visibleTabIndices;
+  //   if (index < 0 || index >= visibleTabIndices.length) {
+  //     return;
+  //   }
+
+  //   final branchIndex = visibleTabIndices[index];
+  //   if (branchIndex != 0 && await _checkStoredSession()) return;
+  //   if (!mounted || _isAutoLoggingOut) return;
+
+  //   final currentIndex = widget.navigationShell.currentIndex;
+  //   // Refresh on every tap, including the active tab. Record the destination
+  //   // first to avoid a duplicate Home refresh from the route listener.
+  //   _lastLocation = _tabs[branchIndex].path;
+  //   switch (branchIndex) {
+  //     case 0:
+  //       _refreshHome();
+  //       break;
+  //     case 1:
+  //       TabRefresh.followup.refresh();
+  //       break;
+  //     case 2:
+  //       TabRefresh.products.refresh();
+  //       break;
+  //   }
+
+  //   debugPrint('======================================');
+  //   debugPrint('BOTTOM NAVIGATION');
+  //   debugPrint('CURRENT INDEX : $currentIndex');
+  //   debugPrint('NEW INDEX     : $index');
+  //   debugPrint('======================================');
+
+  //   // ----------------------------------------------------------
+  //   // CHANGE TAB
+  //   // ----------------------------------------------------------
+
+  //   widget.navigationShell.goBranch(
+  //     branchIndex,
+  //     initialLocation: branchIndex == currentIndex,
+  //   );
+  // }
+
+
+
+
+Future<void> _onTabTapped(int index) async {
+
+  final visibleTabIndices = _visibleTabIndices;
+
+  if (index < 0 ||
+      index >= visibleTabIndices.length) {
+    return;
+  }
+
+  final branchIndex = visibleTabIndices[index];
+
+  // EXISTING SESSION VALIDATION
+  if (branchIndex != 0 &&
+      await _checkStoredSession()) {
+    return;
+  }
+
+  if (!mounted || _isAutoLoggingOut) {
+    return;
+  }
+
+  // Verify permissions again after async session check.
+  if (!_visibleTabIndices.contains(branchIndex)) {
+    return;
+  }
+
+  final currentIndex =
+      widget.navigationShell.currentIndex;
+
+  _lastLocation = _tabs[branchIndex].path;
+
+  switch (branchIndex) {
+
+    // DASHBOARD
+    case 0:
+      _refreshHome();
+      break;
+
+    // FOLLOW-UP
+    case 1:
+      TabRefresh.followup.refresh();
+      break;
+
+    // REPORTS
+    case 2:
+      break;
+
+    // UPDATED: PRODUCTS IS BRANCH 3
+    case 3:
+      TabRefresh.products.refresh();
+      break;
+
+    // NEW: AI ASSISTANT
+    case 4:
+      break;
+  }
+
+  debugPrint('======================================');
+  debugPrint('NAVIGATION CHANGED');
+  debugPrint('CURRENT BRANCH: $currentIndex');
+  debugPrint('NEW BRANCH: $branchIndex');
+  debugPrint('======================================');
+
+  widget.navigationShell.goBranch(
+    branchIndex,
+
+    initialLocation: branchIndex == currentIndex,
+  );
+}
+
+
+
+// // NEW START: DESKTOP SHELL
+
+// Widget _buildDesktopShell() {
+//   return LayoutBuilder(
+//     builder: (context, constraints) {
+//       final showSidebar = constraints.maxWidth >= 900;
+
+//       return Scaffold(
+//         key: _desktopScaffoldKey,
+
+//         backgroundColor: DesktopTheme.background,
+
+//         drawer: showSidebar
+//             ? null
+//             : Drawer(
+//                 width: DesktopTheme.sidebarWidth,
+//                 child: _buildDesktopSidebar(
+//                   collapsed: false,
+//                   drawer: true,
+//                 ),
+//               ),
+
+//         body: Row(
+//           crossAxisAlignment: CrossAxisAlignment.stretch,
+
+//           children: [
+
+//             // LEFT SIDEBAR
+//             if (showSidebar)
+//               _buildDesktopSidebar(
+//                 collapsed: _desktopSidebarCollapsed,
+//               ),
+
+//             // RIGHT SIDE CONTENT
+//             Expanded(
+//               child: Column(
+//                 children: [
+
+//                   // MENU BUTTON FOR SMALL WEB SCREENS
+//                   if (!showSidebar &&
+//                       widget.navigationShell.currentIndex != 0)
+//                     Material(
+//                       color: Colors.white,
+//                       child: SizedBox(
+//                         height: 52,
+//                         child: Row(
+//                           children: [
+//                             IconButton(
+//                               onPressed: toggleDesktopSidebar,
+//                               icon: const Icon(
+//                                 Icons.menu_rounded,
+//                               ),
+//                             ),
+//                             const Text(
+//                               'SOLUFINE CRM',
+//                               style: DesktopTheme.headerTitle,
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                     ),
+
+//                   Expanded(
+//                     child: widget.navigationShell,
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           ],
+//         ),
+
+//         // REMOVE MOBILE BOTTOM NAVIGATION
+//         bottomNavigationBar: null,
+
+//         floatingActionButton: null,
+//       );
+//     },
+//   );
+// }
+
+// // NEW END
+
+
+
+
+// ============================================================
+// NEW: WEB AND DESKTOP NAVIGATION SHELL
+// ============================================================
+
+Widget _buildDesktopShell() {
+  return LayoutBuilder(
+    builder: (context, constraints) {
+
+      final screenWidth = constraints.maxWidth;
+
+      final showSidebar = screenWidth >= 900;
+
+      return Scaffold(
+        key: _desktopScaffoldKey,
+
+        backgroundColor: DesktopTheme.background,
+
+        // ====================================================
+        // DRAWER FOR SMALL WEB SCREENS
+        // ====================================================
+
+        drawer: showSidebar
+
+            ? null
+
+            : Drawer(
+                width: DesktopTheme.sidebarWidth,
+
+                child: _buildDesktopSidebar(
+                  collapsed: false,
+                  drawer: true,
+                ),
+              ),
+
+        // ====================================================
+        // MAIN DESKTOP LAYOUT
+        // ====================================================
+
+        body: Row(
+          crossAxisAlignment:
+              CrossAxisAlignment.stretch,
+
+          children: [
+
+            // ================================================
+            // LEFT NAVIGATION SIDEBAR
+            // ================================================
+
+            if (showSidebar)
+
+              _buildDesktopSidebar(
+                collapsed: _desktopSidebarCollapsed,
+              ),
+
+            // ================================================
+            // RIGHT SIDE APPLICATION CONTENT
+            // ================================================
+
+            Expanded(
+              child: Column(
+                children: [
+
+                  // NARROW SCREEN MENU BUTTON
+                  if (!showSidebar &&
+                      widget.navigationShell.currentIndex != 0)
+
+                    Material(
+                      color: Colors.white,
+
+                      child: SizedBox(
+                        height: 52,
+
+                        child: Row(
+                          children: [
+
+                            IconButton(
+                              onPressed: toggleDesktopSidebar,
+
+                              icon: const Icon(
+                                Icons.menu_rounded,
+                              ),
+                            ),
+
+                            const Text(
+                              'SOLUFINE CRM',
+
+                              style: DesktopTheme.headerTitle,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // ==========================================
+                  // EXISTING DYNAMIC ROUTER CONTENT
+                  // ==========================================
+
+                  Expanded(
+                    child: widget.navigationShell,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+
+        // ====================================================
+        // IMPORTANT: REMOVE MOBILE NAVIGATION ON WEB
+        // ====================================================
+
+        bottomNavigationBar: null,
+
+        floatingActionButton: null,
+      );
+    },
+  );
+}
+
 
   // ============================================================
   // BACK BUTTON
@@ -709,168 +1270,564 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return result ?? false;
   }
 
+
+
   // ============================================================
   // BUILD
   // ============================================================
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+//  @override
+//   Widget build(BuildContext context) {
+//     final colors = Theme.of(context).colorScheme;
 
-    final backgroundColor = context.appBackground;
+//     final backgroundColor = context.appBackground;
 
-    final selectedColor = context.appPrimary;
-    final unselectedColor = context.appSubText;
+//     final selectedColor = context.appPrimary;
+//     final unselectedColor = context.appSubText;
 
-    if (!_isUserLoaded) {
-      return Scaffold(
-        backgroundColor: backgroundColor,
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
+//     // if (!_isUserLoaded) {
+//     //   return Scaffold(
+//     //     backgroundColor: backgroundColor,
+//     //     body: const Center(child: CircularProgressIndicator()),
+//     //   );
+//     // }
 
-    final visibleTabIndices = _visibleTabIndices;
 
-    final selectedIndex = visibleTabIndices.indexOf(
-      widget.navigationShell.currentIndex,
+//     if (!_isUserLoaded) {
+//   return Scaffold(
+//     backgroundColor: backgroundColor,
+//     body: const Center(
+//       child: CircularProgressIndicator(),
+//     ),
+//   );
+// }
+
+// // NEW START ====================================
+
+// if (PlatformLayout.isDesktopLayout) {
+//   debugPrint('NEW DESKTOP NAVIGATION LOADED');
+
+//   return _buildDesktopShell();
+// }
+
+// // NEW END ======================================
+
+//     final visibleTabIndices = _visibleTabIndices;
+
+//     final selectedIndex = visibleTabIndices.indexOf(
+//       widget.navigationShell.currentIndex,
+//     );
+
+//     return PopScope(
+//       canPop: false,
+//       onPopInvokedWithResult: (bool didPop, Object? result) async {
+//         if (didPop) return;
+//         await _handleBack();
+//       },
+//       child: Scaffold(
+//         backgroundColor: backgroundColor,
+//         body: widget.navigationShell,
+
+//         bottomNavigationBar: ColoredBox(
+//           color: backgroundColor,
+//           child: SafeArea(
+//             top: false,
+//             child: Padding(
+//               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+//               child: LayoutBuilder(
+//                 builder: (context, constraints) {
+//                   final showAi = _userId > 0;
+//                   final aiGap = showAi ? 64.0 : 0.0;
+//                   final active = selectedIndex < 0 ? 0 : selectedIndex;
+
+//                   final tabWidth =
+//                       (constraints.maxWidth - aiGap) / visibleTabIndices.length;
+
+//                   return TweenAnimationBuilder<double>(
+//                     tween: Tween<double>(
+//                       begin: active.toDouble(),
+//                       end: active.toDouble(),
+//                     ),
+//                     duration: const Duration(milliseconds: 260),
+//                     curve: Curves.easeOutCubic,
+//                     builder: (context, animatedIndex, child) {
+//                       final middle = visibleTabIndices.length ~/ 2;
+
+//                       final center = selectedIndex < 0
+//                           ? constraints.maxWidth / 2
+//                           : tabWidth * (animatedIndex + 0.5) +
+//                                 (animatedIndex >= middle ? aiGap : 0);
+
+//                       return SizedBox(
+//                         height: 82,
+//                         child: Stack(
+//                           clipBehavior: Clip.none,
+//                           children: [
+//                             Positioned.fill(
+//                               child: CustomPaint(
+//                                 painter: _CurvedNavigationPainter(
+//                                   center,
+//                                   backgroundColor: context.appCard,
+//                                   borderColor: context.appBorder,
+//                                   shadowColor: Theme.of(
+//                                     context,
+//                                   ).colorScheme.shadow.withValues(alpha: 0.15),
+//                                 ),
+//                               ),
+//                             ),
+
+//                             // =====================================
+//                             // NAVIGATION TABS
+//                             // =====================================
+//                             Positioned(
+//                               top: 28,
+//                               left: 0,
+//                               right: 0,
+//                               height: 48,
+//                               child: Row(
+//                                 children: List.generate(
+//                                   visibleTabIndices.length + (showAi ? 1 : 0),
+//                                   (slot) {
+//                                     if (showAi && slot == middle) {
+//                                       return const SizedBox(width: 64);
+//                                     }
+
+//                                     final position = showAi && slot > middle
+//                                         ? slot - 1
+//                                         : slot;
+
+//                                     final tab =
+//                                         _tabs[visibleTabIndices[position]];
+
+//                                     final selected = position == selectedIndex;
+
+//                                     final itemColor = selected
+//                                         ? selectedColor
+//                                         : unselectedColor;
+
+//                                     return Expanded(
+//                                       child: Semantics(
+//                                         label: tab.label,
+//                                         button: true,
+//                                         selected: selected,
+//                                         child: Tooltip(
+//                                           message: tab.label,
+//                                           child: Material(
+//                                             color: Colors.transparent,
+//                                             child: InkResponse(
+//                                               onTap: () =>
+//                                                   _onTabTapped(position),
+//                                               radius: 24,
+//                                               child: SizedBox.expand(
+//                                                 child: Center(
+//                                                   child: ExcludeSemantics(
+//                                                     child: Column(
+//                                                       mainAxisSize:
+//                                                           MainAxisSize.min,
+//                                                       mainAxisAlignment:
+//                                                           MainAxisAlignment
+//                                                               .center,
+//                                                       children: [
+//                                                         Icon(
+//                                                           tab.icon,
+//                                                           size: 25,
+//                                                           color: itemColor,
+//                                                         ),
+//                                                         const SizedBox(
+//                                                           height: 4,
+//                                                         ),
+//                                                         Text(
+//                                                           tab.label,
+//                                                           maxLines: 1,
+//                                                           overflow: TextOverflow
+//                                                               .ellipsis,
+//                                                           style: TextStyle(
+//                                                             color: itemColor,
+//                                                             fontSize: 11,
+//                                                             height: 1.1,
+//                                                             fontWeight: selected
+//                                                                 ? FontWeight
+//                                                                       .w700
+//                                                                 : FontWeight
+//                                                                       .w500,
+//                                                           ),
+//                                                         ),
+//                                                       ],
+//                                                     ),
+//                                                   ),
+//                                                 ),
+//                                               ),
+//                                             ),
+//                                           ),
+//                                         ),
+//                                       ),
+//                                     );
+//                                   },
+//                                 ),
+//                               ),
+//                             ),
+
+//                             // =====================================
+//                             // AI ASSISTANT BUTTON
+//                             // =====================================
+//                             if (showAi)
+//                               Positioned(
+//                                 top: 0,
+//                                 left: (constraints.maxWidth - 56) / 2,
+//                                 width: 56,
+//                                 height: 56,
+//                                 child: Semantics(
+//                                   label: 'AI assistant',
+//                                   button: true,
+//                                   selected: selectedIndex < 0,
+//                                   child: Tooltip(
+//                                     message: 'AI assistant',
+//                                     child: GestureDetector(
+//                                       onTap: _onAiTapped,
+//                                       child: Container(
+//                                         decoration: BoxDecoration(
+//                                           shape: BoxShape.circle,
+
+//                                           color: colors.surface,
+
+//                                           border: Border.all(
+//                                             color: selectedColor,
+//                                             width: 2,
+//                                           ),
+
+//                                           boxShadow: [
+//                                             BoxShadow(
+//                                               color: selectedColor.withValues(
+//                                                 alpha: 0.20,
+//                                               ),
+//                                               blurRadius: 8,
+//                                               offset: const Offset(0, 3),
+//                                             ),
+//                                           ],
+//                                         ),
+
+//                                         child:
+//                                             // Image.asset(
+//                                             //   'assets/icons/ai.png',
+//                                             //   width: 20,
+//                                             //   color: selectedColor,
+//                                             // ),
+//                                             Icon(
+//                                               Icons.auto_awesome_rounded,
+//                                               color: selectedColor,
+//                                               size: 28,
+//                                             ),
+//                                       ),
+//                                     ),
+//                                   ),
+//                                 ),
+//                               ),
+//                           ],
+//                         ),
+//                       );
+//                     },
+//                   );
+//                 },
+//               ),
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+
+  
+  
+  
+  
+  
+@override
+Widget build(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+
+  final backgroundColor = context.appBackground;
+
+  final selectedColor = context.appPrimary;
+  final unselectedColor = context.appSubText;
+
+  // ==========================================================
+  // WAIT FOR USER DATA
+  // ==========================================================
+
+  if (!_isUserLoaded) {
+    return Scaffold(
+      backgroundColor: backgroundColor,
+      body: const Center(
+        child: CircularProgressIndicator(),
+      ),
     );
+  }
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop) return;
-        await _handleBack();
-      },
-      child: Scaffold(
-        backgroundColor: backgroundColor,
-        body: widget.navigationShell,
+  // ==========================================================
+  // NEW START: WEB AND DESKTOP NAVIGATION
+  // ==========================================================
 
-        bottomNavigationBar: ColoredBox(
-          color: backgroundColor,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final showAi = _userId > 0;
-                  final aiGap = showAi ? 64.0 : 0.0;
-                  final active = selectedIndex < 0 ? 0 : selectedIndex;
+  if (PlatformLayout.isDesktopLayout) {
+    debugPrint('NEW DESKTOP NAVIGATION LOADED');
 
-                  final tabWidth =
-                      (constraints.maxWidth - aiGap) / visibleTabIndices.length;
+    return _buildDesktopShell();
+  }
 
-                  return TweenAnimationBuilder<double>(
-                    tween: Tween<double>(
-                      begin: active.toDouble(),
-                      end: active.toDouble(),
-                    ),
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, animatedIndex, child) {
-                      final middle = visibleTabIndices.length ~/ 2;
+  // ==========================================================
+  // NEW END: WEB AND DESKTOP NAVIGATION
+  // ==========================================================
 
-                      final center = selectedIndex < 0
-                          ? constraints.maxWidth / 2
-                          : tabWidth * (animatedIndex + 0.5) +
-                                (animatedIndex >= middle ? aiGap : 0);
+  final visibleTabIndices = _visibleTabIndices;
 
-                      return SizedBox(
-                        height: 82,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: _CurvedNavigationPainter(
-                                  center,
-                                  backgroundColor: context.appCard,
-                                  borderColor: context.appBorder,
-                                  shadowColor: Theme.of(
-                                    context,
-                                  ).colorScheme.shadow.withValues(alpha: 0.15),
+  final selectedIndex = visibleTabIndices.indexOf(
+    widget.navigationShell.currentIndex,
+  );
+
+  // ==========================================================
+  // EXISTING ANDROID AND IOS NAVIGATION
+  // ==========================================================
+
+  return PopScope(
+    canPop: false,
+
+    onPopInvokedWithResult: (
+      bool didPop,
+      Object? result,
+    ) async {
+      if (didPop) return;
+
+      await _handleBack();
+    },
+
+    child: Scaffold(
+      backgroundColor: backgroundColor,
+
+      // EXISTING ROUTER CONTENT
+      body: widget.navigationShell,
+
+      // ======================================================
+      // MOBILE BOTTOM NAVIGATION
+      // ======================================================
+
+      bottomNavigationBar: ColoredBox(
+        color: backgroundColor,
+
+        child: SafeArea(
+          top: false,
+
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              8,
+            ),
+
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+
+                final showAi = _userId > 0;
+
+                final aiGap = showAi ? 64.0 : 0.0;
+
+                final active =
+                    selectedIndex < 0 ? 0 : selectedIndex;
+
+                final tabWidth =
+                    (constraints.maxWidth - aiGap) /
+                        visibleTabIndices.length;
+
+                return TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    begin: active.toDouble(),
+                    end: active.toDouble(),
+                  ),
+
+                  duration: const Duration(
+                    milliseconds: 260,
+                  ),
+
+                  curve: Curves.easeOutCubic,
+
+                  builder: (
+                    context,
+                    animatedIndex,
+                    child,
+                  ) {
+
+                    final middle =
+                        visibleTabIndices.length ~/ 2;
+
+                    final center = selectedIndex < 0
+
+                        ? constraints.maxWidth / 2
+
+                        : tabWidth * (animatedIndex + 0.5) +
+                            (animatedIndex >= middle
+                                ? aiGap
+                                : 0);
+
+                    return SizedBox(
+                      height: 82,
+
+                      child: Stack(
+                        clipBehavior: Clip.none,
+
+                        children: [
+
+                          // ==================================
+                          // CURVED NAVIGATION BACKGROUND
+                          // ==================================
+
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _CurvedNavigationPainter(
+                                center,
+
+                                backgroundColor:
+                                    context.appCard,
+
+                                borderColor:
+                                    context.appBorder,
+
+                                shadowColor: Theme.of(
+                                  context,
+                                ).colorScheme.shadow.withValues(
+                                  alpha: 0.15,
                                 ),
                               ),
                             ),
+                          ),
 
-                            // =====================================
-                            // NAVIGATION TABS
-                            // =====================================
-                            Positioned(
-                              top: 28,
-                              left: 0,
-                              right: 0,
-                              height: 48,
-                              child: Row(
-                                children: List.generate(
-                                  visibleTabIndices.length + (showAi ? 1 : 0),
-                                  (slot) {
-                                    if (showAi && slot == middle) {
-                                      return const SizedBox(width: 64);
-                                    }
+                          // ==================================
+                          // MOBILE NAVIGATION TABS
+                          // ==================================
 
-                                    final position = showAi && slot > middle
-                                        ? slot - 1
-                                        : slot;
+                          Positioned(
+                            top: 28,
+                            left: 0,
+                            right: 0,
+                            height: 48,
 
-                                    final tab =
-                                        _tabs[visibleTabIndices[position]];
+                            child: Row(
+                              children: List.generate(
 
-                                    final selected = position == selectedIndex;
+                                visibleTabIndices.length +
+                                    (showAi ? 1 : 0),
 
-                                    final itemColor = selected
-                                        ? selectedColor
-                                        : unselectedColor;
+                                (slot) {
 
-                                    return Expanded(
-                                      child: Semantics(
-                                        label: tab.label,
-                                        button: true,
-                                        selected: selected,
-                                        child: Tooltip(
-                                          message: tab.label,
-                                          child: Material(
-                                            color: Colors.transparent,
-                                            child: InkResponse(
-                                              onTap: () =>
-                                                  _onTabTapped(position),
-                                              radius: 24,
-                                              child: SizedBox.expand(
-                                                child: Center(
-                                                  child: ExcludeSemantics(
-                                                    child: Column(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .center,
-                                                      children: [
-                                                        Icon(
-                                                          tab.icon,
-                                                          size: 25,
-                                                          color: itemColor,
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 4,
-                                                        ),
-                                                        Text(
-                                                          tab.label,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            color: itemColor,
-                                                            fontSize: 11,
-                                                            height: 1.1,
-                                                            fontWeight: selected
-                                                                ? FontWeight
+                                  // AI BUTTON CENTER GAP
+                                  if (showAi &&
+                                      slot == middle) {
+                                    return const SizedBox(
+                                      width: 64,
+                                    );
+                                  }
+
+                                  final position =
+                                      showAi && slot > middle
+
+                                          ? slot - 1
+
+                                          : slot;
+
+                                  final tab = _tabs[
+                                      visibleTabIndices[
+                                          position]];
+
+                                  final selected =
+                                      position == selectedIndex;
+
+                                  final itemColor = selected
+
+                                      ? selectedColor
+
+                                      : unselectedColor;
+
+                                  return Expanded(
+                                    child: Semantics(
+                                      label: tab.label,
+
+                                      button: true,
+
+                                      selected: selected,
+
+                                      child: Tooltip(
+                                        message: tab.label,
+
+                                        child: Material(
+                                          color:
+                                              Colors.transparent,
+
+                                          child: InkResponse(
+
+                                            onTap: () =>
+                                                _onTabTapped(
+                                              position,
+                                            ),
+
+                                            radius: 24,
+
+                                            child: SizedBox.expand(
+                                              child: Center(
+                                                child:
+                                                    ExcludeSemantics(
+
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize
+                                                            .min,
+
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+
+                                                    children: [
+
+                                                      // TAB ICON
+                                                      Icon(
+                                                        tab.icon,
+
+                                                        size: 25,
+
+                                                        color:
+                                                            itemColor,
+                                                      ),
+
+                                                      const SizedBox(
+                                                        height: 4,
+                                                      ),
+
+                                                      // TAB LABEL
+                                                      Text(
+                                                        tab.label,
+
+                                                        maxLines: 1,
+
+                                                        overflow:
+                                                            TextOverflow
+                                                                .ellipsis,
+
+                                                        style: TextStyle(
+                                                          color:
+                                                              itemColor,
+
+                                                          fontSize: 11,
+
+                                                          height: 1.1,
+
+                                                          fontWeight:
+                                                              selected
+
+                                                                  ? FontWeight
                                                                       .w700
-                                                                : FontWeight
+
+                                                                  : FontWeight
                                                                       .w500,
-                                                          ),
                                                         ),
-                                                      ],
-                                                    ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               ),
@@ -878,81 +1835,101 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                                           ),
                                         ),
                                       ),
-                                    );
-                                  },
-                                ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
+                          ),
 
-                            // =====================================
-                            // AI ASSISTANT BUTTON
-                            // =====================================
-                            if (showAi)
-                              Positioned(
-                                top: 0,
-                                left: (constraints.maxWidth - 56) / 2,
-                                width: 56,
-                                height: 56,
-                                child: Semantics(
-                                  label: 'AI assistant',
-                                  button: true,
-                                  selected: selectedIndex < 0,
-                                  child: Tooltip(
-                                    message: 'AI assistant',
-                                    child: GestureDetector(
-                                      onTap: _onAiTapped,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
+                          // ==================================
+                          // EXISTING MOBILE AI BUTTON
+                          // ==================================
 
-                                          color: colors.surface,
+                          if (showAi)
+                            Positioned(
+                              top: 0,
 
-                                          border: Border.all(
-                                            color: selectedColor,
-                                            width: 2,
-                                          ),
+                              left:
+                                  (constraints.maxWidth - 56) /
+                                      2,
 
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: selectedColor.withValues(
-                                                alpha: 0.20,
-                                              ),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 3),
-                                            ),
-                                          ],
+                              width: 56,
+
+                              height: 56,
+
+                              child: Semantics(
+                                label: 'AI assistant',
+
+                                button: true,
+
+                                selected: selectedIndex < 0,
+
+                                child: Tooltip(
+                                  message: 'AI assistant',
+
+                                  child: GestureDetector(
+
+                                    onTap: _onAiTapped,
+
+                                    child: Container(
+                                      decoration: BoxDecoration(
+
+                                        shape: BoxShape.circle,
+
+                                        color: colors.surface,
+
+                                        border: Border.all(
+                                          color: selectedColor,
+                                          width: 2,
                                         ),
 
-                                        child:
-                                            // Image.asset(
-                                            //   'assets/icons/ai.png',
-                                            //   width: 20,
-                                            //   color: selectedColor,
-                                            // ),
-                                            Icon(
-                                              Icons.auto_awesome_rounded,
-                                              color: selectedColor,
-                                              size: 28,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: selectedColor
+                                                .withValues(
+                                              alpha: 0.20,
                                             ),
+
+                                            blurRadius: 8,
+
+                                            offset: const Offset(
+                                              0,
+                                              3,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+
+                                      child: Icon(
+                                        Icons.auto_awesome_rounded,
+
+                                        color: selectedColor,
+
+                                        size: 28,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
+  
+  
+  
   /*
   @override
   Widget build(BuildContext context) {
