@@ -1,27 +1,198 @@
+# name: solufine
+# description: "A new Flutter project."
+
+# publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+
+# version: 7.0.1+7
+
+
+# environment:
+#   sdk: ^3.12.1
+
+# # Dependencies specify other packages that your package needs in order to work.
+# # To automatically upgrade your package dependencies to the latest versions
+# # consider running `flutter pub upgrade --major-versions`. Alternatively,
+# # dependencies can be manually updated by changing the version numbers below to
+# # the latest version available on pub.dev. To see which dependencies have newer
+# # versions available, run `flutter pub outdated`.
+# dependencies:
+#   flutter:
+#     sdk: flutter
+
+#   # The following adds the Cupertino Icons font to your application.
+#   # Use with the CupertinoIcons class for iOS style icons.
+
+#   cupertino_icons: ^1.0.8
+#   dio: ^5.7.0
+#   equatable: ^2.1.0
+#   flutter_bloc: ^9.1.1
+#   get_it: ^8.0.3
+#   go_router: ^18.0.0
+#   flutter_secure_storage: ^11.0.0
+#   firebase_core: ^4.15.0
+#   firebase_messaging: ^16.7.0
+#   flutter_screenutil_plus: ^1.5.0
+#   fl_chart: ^1.2.0
+#   image_picker: ^1.2.4
+#   image_picker_android: ^0.8.13+22
+#   image_picker_platform_interface: ^2.11.1
+#   webview_flutter: ^4.13.0
+#   battery_plus: ^7.1.1
+#   connectivity_plus: ^7.3.1
+#   geolocator: ^14.0.3
+#   geocoding: ^5.0.0
+#   image: ^4.13.1
+#   url_launcher: ^6.3.2
+#   syncfusion_flutter_pdfviewer: ^34.2.6
+#   intl: ^0.20.2
+ 
+#   # Video playback and preview
+#   video_player: ^2.14.1
+
+# # Video trimming and compression
+#   compress_video:
+#     path: third_party/compress_video
+ 
+#   bloc_concurrency: ^0.3.0
+#   android_intent_plus: ^5.3.0
+#   http: ^1.5.0
+#   path_provider: ^2.1.6
+#   open_filex: ^4.7.0
+#   signature: ^6.3.0
+#   fluttertoast: ^10.0.0
+#   flutter_launcher_icons: ^0.14.4
+#   permission_handler: ^13.0.2
+#   speech_to_text: ^7.5.0
+#   camera: ^0.12.1
+#   device_info_plus: ^13.2.0
+#   drift: ^2.35.0
+#   sqlite3_flutter_libs: ^0.6.0+eol
+#   path: ^1.9.1
+#   flutter_background_service: ^5.1.0
+#   flutter_local_notifications: ^22.3.1
+#   share_plus: ^13.3.1
+#   html: ^0.15.6
+#   keyboard_actions: ^5.0.3
+#   tutorial_coach_mark: ^1.3.4
+#   shared_preferences: ^2.5.5
+#   internet_connection_checker_plus: ^3.1.2
+#   google_maps_flutter: ^2.18.1
+
+#   # ============================================================
+#   # ADD THESE FOR PLANT DOCTOR
+#   # ============================================================
+
+#   flutter_markdown: ^0.7.7
+#   pdf: ^3.11.3
+#   home_widget: ^0.10.0
+#   marqueer: ^2.7.0
+#   package_info_plus: ^10.2.2
+#   record: ^7.2.0
+#   audioplayers: ^6.8.1
+
+#   flutter_html: ^3.0.0
+#   chewie: ^1.17.4
+#   flutter_tts: ^4.2.5
+#   google_mlkit_text_recognition: ^1.0.3
+#   mime: ^2.1.0
+#   crypto: ^3.0.8
+#   printing: ^5.14.2
+#    # ADD FOR WEB SUPPORT
+#   drift_flutter: ^0.3.1
+#   flutter_overlay_window: ^1.0.2
+#   phone_state: ^4.0.1
+
+#   # ============================================================
+#   # SOLUFINE SMART CALLER ID
+#   # ============================================================
+#   call_screen_service:
+#   path: third_party/call_screen_service
+#   telephony_kit: ^0.12.0
+#   flutter_contacts: ^2.6.4
+
+
+# dev_dependencies:
+#   flutter_test:
+#     sdk: flutter
+#   flutter_lints: ^6.0.0
+#   flutter_launcher_icons: ^0.14.4
+#   build_runner: ^2.15.1
+#   drift_dev: ^2.35.0
+
+# flutter_launcher_icons:
+#   android: true
+#   ios: true
+#   image_path: "assets/app/app_icon.png"
+
+#   # The "flutter_lints" package below contains a set of recommended lints to
+#   # encourage good coding practices. The lint set provided by the package is
+#   # activated in the `analysis_options.yaml` file located at the root of your
+#   # package. See that file for information about deactivating specific lint
+#   # rules and activating additional ones.
+  
+
+# # For information on the generic Dart part of this file, see the
+# # following page: https://dart.dev/tools/pub/pubspec
+
+# # The following section is specific to Flutter packages.
+# flutter:
+
+#   # The following line ensures that the Material Icons font is
+#   # included with your application, so that you can use the icons in
+#   # the material Icons class.
+#   uses-material-design: true
+
+#   # To add assets to your application, add an assets section, like this:
+#   assets:
+
+#     - assets/icons/
+#     - assets/images/
+
+#   # An image asset can refer to one or more resolution-specific "variants", see
+#   # https://flutter.dev/to/resolution-aware-images
+
+#   # For details regarding adding assets from package dependencies, see
+#   # https://flutter.dev/to/asset-from-package
+
+#   # To add custom fonts to your application, add a fonts section here,
+#   # in this "flutter" section. Each entry in this list should have a
+#   # "family" key with the font family name, and a "fonts" key with a
+#   # list giving the asset and other descriptors for the font. For
+#   # example:
+#   # fonts:
+#   #   - family: Schyler
+#   #     fonts:
+#   #       - asset: fonts/Schyler-Regular.ttf
+#   #       - asset: fonts/Schyler-Italic.ttf
+#   #         style: italic
+#   #   - family: Trajan Pro
+#   #     fonts:
+#   #       - asset: fonts/TrajanPro.ttf
+#   #       - asset: fonts/TrajanPro_Bold.ttf
+#   #         weight: 700
+#   #
+#   # For details regarding fonts from package dependencies,
+#   # see https://flutter.dev/to/font-from-package
+
+
 name: solufine
 description: "A new Flutter project."
 
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-
+publish_to: 'none'
 
 version: 7.0.1+7
 
-
 environment:
-  sdk: ^3.12.1
+  sdk: ^3.12.2
 
-# Dependencies specify other packages that your package needs in order to work.
-# To automatically upgrade your package dependencies to the latest versions
-# consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  # ============================================================
+  # CORE ARCHITECTURE
+  # ============================================================
 
   cupertino_icons: ^1.0.8
   dio: ^5.7.0
@@ -29,136 +200,173 @@ dependencies:
   flutter_bloc: ^9.1.1
   get_it: ^8.0.3
   go_router: ^18.0.0
+  bloc_concurrency: ^0.3.0
   flutter_secure_storage: ^11.0.0
+  shared_preferences: ^2.5.5
+
+  # ============================================================
+  # FIREBASE
+  # ============================================================
+
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
+
+  # ============================================================
+  # UI AND DESIGN
+  # ============================================================
+
   flutter_screenutil_plus: ^1.5.0
   fl_chart: ^1.2.0
-  image_picker: ^1.2.3
-  image_picker_android: ^0.8.13+22
-  image_picker_platform_interface: ^2.11.1
-  webview_flutter: ^4.13.0
-  battery_plus: ^7.1.1
-  connectivity_plus: ^7.3.1
-  geolocator: ^14.0.3
-  geocoding: ^5.0.0
-  image: ^4.9.2
-  url_launcher: ^6.3.2
-  syncfusion_flutter_pdfviewer: ^34.2.6
-  intl: ^0.20.2
- 
-  # Video playback and preview
-  video_player: ^2.14.1
-
-# Video trimming and compression
-  compress_video:
-    path: third_party/compress_video
- 
-  bloc_concurrency: ^0.3.0
-  android_intent_plus: ^5.3.0
-  http: ^1.5.0
-  path_provider: ^2.1.6
-  open_filex: ^4.7.0
-  signature: ^6.3.0
   fluttertoast: ^10.0.0
-  flutter_launcher_icons: ^0.14.4
-  permission_handler: ^13.0.2
-  speech_to_text: ^7.5.0
-  camera: ^0.12.1
-  device_info_plus: ^13.2.0
-  drift: ^2.35.0
-  sqlite3_flutter_libs: ^0.6.0+eol
-  path: ^1.9.1
-  flutter_background_service: ^5.1.0
-  flutter_local_notifications: ^22.3.1
-  share_plus: ^13.3.1
-  html: ^0.15.6
   keyboard_actions: ^5.0.3
   tutorial_coach_mark: ^1.3.4
-  shared_preferences: ^2.5.5
-  internet_connection_checker_plus: ^3.1.2
+  marqueer: ^2.7.0
+  intl: ^0.20.2
+  signature: ^6.3.0
+
+  # ============================================================
+  # IMAGE AND CAMERA
+  # ============================================================
+
+  image_picker: ^1.2.4
+  image_picker_android: ^0.8.13+22
+  image_picker_platform_interface: ^2.11.1
+  image: ^4.13.1
+  camera: ^0.12.1
+
+  # ============================================================
+  # VIDEO PLAYBACK AND COMPRESSION
+  # ============================================================
+
+  video_player: ^2.14.1
+  chewie: ^1.17.4
+
+  compress_video:
+    path: third_party/compress_video
+
+  # ============================================================
+  # AUDIO AND SPEECH
+  # ============================================================
+
+  speech_to_text: ^7.5.0
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+  flutter_tts: ^4.2.5
+
+  # ============================================================
+  # LOCATION AND GOOGLE MAPS
+  # ============================================================
+
+  geolocator: ^14.0.3
+  geocoding: ^5.0.0
   google_maps_flutter: ^2.18.1
 
   # ============================================================
-  # ADD THESE FOR PLANT DOCTOR
+  # DEVICE INFORMATION AND CONNECTIVITY
   # ============================================================
 
-  flutter_markdown: ^0.7.7
-  pdf: ^3.11.3
-  home_widget: ^0.10.0
-  marqueer: ^2.7.0
+  battery_plus: ^7.1.1
+  connectivity_plus: ^7.3.1
+  internet_connection_checker_plus: ^3.1.2
+  device_info_plus: ^13.2.0
   package_info_plus: ^10.2.2
-  record: ^7.2.0
-  audioplayers: ^6.8.1
+  permission_handler: ^13.0.2
 
+  # ============================================================
+  # NETWORK AND WEBVIEW
+  # ============================================================
+
+  http: ^1.5.0
+  webview_flutter: ^4.13.0
+  url_launcher: ^6.3.2
+  html: ^0.15.6
   flutter_html: ^3.0.0
-  chewie: ^1.17.4
-  flutter_tts: ^4.2.5
-  google_mlkit_text_recognition: ^1.0.3
+
+  # ============================================================
+  # FILE MANAGEMENT
+  # ============================================================
+
+  path_provider: ^2.1.6
+  open_filex: ^4.7.0
+  path: ^1.9.1
+  share_plus: ^13.3.1
   mime: ^2.1.0
   crypto: ^3.0.8
 
+  # ============================================================
+  # PDF AND PRINTING
+  # ============================================================
 
+  syncfusion_flutter_pdfviewer: ^34.2.6
+  pdf: ^3.11.3
+  printing: ^5.14.2
+
+  # ============================================================
+  # DATABASE
+  # ============================================================
+
+  drift: ^2.35.0
+  sqlite3_flutter_libs: ^0.6.0+eol
+
+  # ============================================================
+  # BACKGROUND SERVICES AND NOTIFICATIONS
+  # ============================================================
+
+  flutter_background_service: ^5.1.0
+  flutter_local_notifications: ^22.3.1
+  home_widget: ^0.10.0
+
+  # ============================================================
+  # PLANT DOCTOR, VISITING CARD AND REMARK AI
+  # ============================================================
+
+  flutter_markdown: ^0.7.7
+  google_mlkit_text_recognition: ^1.0.3
+
+  # ============================================================
+  # FLUTTER WEB SUPPORT
+  # ============================================================
+
+  drift_flutter: ^0.3.1
+
+  # ============================================================
+  # SOLUFINE SMART CALLER ID
+  # ============================================================
+
+  telephony_kit: ^0.12.0
+  phone_state: ^4.0.1
+  flutter_overlay_window: ^1.0.2
+  android_intent_plus: ^5.3.0
+
+# ==============================================================
+# DEVELOPMENT DEPENDENCIES
+# ==============================================================
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
   build_runner: ^2.15.1
   drift_dev: ^2.35.0
+
+# ==============================================================
+# APPLICATION ICON
+# ==============================================================
 
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/app/app_icon.png"
 
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
-  
+# ==============================================================
+# FLUTTER ASSETS
+# ==============================================================
 
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter packages.
 flutter:
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
 
-  # To add assets to your application, add an assets section, like this:
   assets:
-
     - assets/icons/
     - assets/images/
-
-  # An image asset can refer to one or more resolution-specific "variants", see
-  # https://flutter.dev/to/resolution-aware-images
-
-  # For details regarding adding assets from package dependencies, see
-  # https://flutter.dev/to/asset-from-package
-
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
-  #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package

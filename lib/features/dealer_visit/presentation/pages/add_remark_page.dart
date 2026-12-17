@@ -25,6 +25,9 @@ import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 import 'package:solufine/features/dealer_visit/domain/entities/dealer_followup_list_entity.dart';
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_access_event.dart';
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
+import 'package:solufine/features/remark_ai/presentation/bloc/remark_ai_bloc.dart';
+import 'package:solufine/features/remark_ai/presentation/widgets/remark_ai_bottom_sheet.dart';
+import 'package:solufine/features/remark_ai/presentation/widgets/remark_ai_button.dart';
 
 import '../bloc/add_dealer_visit_bloc.dart';
 import '../bloc/add_dealer_visit_event.dart';
@@ -37,11 +40,16 @@ import 'dart:async';
 class AddDealerVisitPage extends StatefulWidget {
   final String dealerId;
   final String dealerName;
+    // NEW PARAMETER
+  final String initialFollowUpType;
+
 
   const AddDealerVisitPage({
     super.key,
     required this.dealerId,
     this.dealerName = '',
+       this.initialFollowUpType =
+        'Select Follow Up Type',
   });
 
   @override
@@ -52,15 +60,10 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
   // ============================================================
   // COLORS
   // ============================================================
-
   Color get primaryGreen => context.primaryColor;
-
   Color get darkGreen => context.primaryColor;
-
   Color get lightGreen => context.primaryColor.withValues(alpha: 0.1);
-
   Color get backgroundColor => context.backgroundColor;
-
   Color get textColor => context.primaryTextColor;
 
   // =====================================================
@@ -76,6 +79,12 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
 
   int _voiceSession = 0;
 
+Timer? _silenceTimer;
+bool _hasSpoken = false;
+bool _isStoppingSpeech = false;
+String _lastRecognizedWords = '';
+static const Duration _silenceDuration =Duration(seconds: 2);
+static const double _speechThreshold = 3.0;
   String _selectedLanguage = 'en_IN';
   String _previousDescription = '';
 
@@ -129,8 +138,22 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
       }
     });
   }
-
   final TextEditingController remarkController = TextEditingController();
+
+// ==========================================
+// AI REMARK VARIABLES
+// ==========================================
+bool _aiSheetOpen = false;
+
+bool get _remarkDisabled =>
+    _disposed ||
+    _voiceActive ||
+    _aiSheetOpen ||
+    _isSubmitting ||
+    _submissionCompleted ||
+    dealerVisitBloc.state.addLeaveStatus ==
+        AddDealerVisitStatus.loading;
+
 
   // ============================================================
   // VARIABLES
@@ -208,6 +231,24 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
   void initState() {
     super.initState();
 
+
+  // ==========================================
+  // AUTO SELECT FOLLOW UP TYPE
+  // ==========================================
+
+  final initialType =
+      widget.initialFollowUpType.trim();
+
+  selectedFollowUpType =
+      followUpTypes.contains(initialType)
+          ? initialType
+          : 'Select Follow Up Type';
+
+  debugPrint(
+    '[DEALER VISIT] Initial Follow Up Type: '
+    '$selectedFollowUpType',
+  );
+
     dealerVisitBloc = sl<AddDealerVisitBlock>();
 
     _loadUserId();
@@ -217,12 +258,9 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
 
   Future<void> _loadUserId() async {
     final userData = await SecureStorage.instance.getUserData();
-
     userId = (userData?['user_id']?.toString() ?? '');
     print('User99: $userId');
-
     // punchVehicleId = userData?['vehicle_type_id']?.toString();
-
     if (!mounted || userId == null) return;
   }
 
@@ -599,6 +637,13 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
       return;
     }
 
+
+
+  if (remarkController.text.characters.length >=
+      _descriptionLimit) {
+    _showMessage('Maximum 1000 characters allowed.');
+    return;
+  }
     if (remarkController.text.characters.length >= _descriptionLimit) {
       _showMessage('Maximum 1000 characters allowed.');
       return;
@@ -840,14 +885,64 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
       debugPrint('VOICE RECOGNITION STOPPED');
     }
   }
+}
+
+// void _changeLanguage(String language) {
+//   if (_voiceActive || _disposed) return;
+
+//   if (_selectedLanguage == language) return;
+
+//   _silenceTimer?.cancel();
+
+//   setState(() {
+//     _selectedLanguage = language;
+
+//     _voiceSession++;
+
+//     remarkController.clear();
+
+//     _previousDescription = '';
+//     _lastRecognizedWords = '';
+//     _hasSpoken = false;
+//   });
+
+//   debugPrint('VOICE LANGUAGE CHANGED: $_selectedLanguage');
+// }
+
+
+ void _changeLanguage(String language) {
+
+  if (_remarkDisabled) {
+    return;
+  }
+
+  if (_selectedLanguage == language) {
+    return;
+  }
 
   void _changeLanguage(String language) {
     if (_voiceActive || _disposed) return;
 
+  setState(() {
+
+    _selectedLanguage = language;
     if (_selectedLanguage == language) return;
 
     _silenceTimer?.cancel();
 
+    // Preserve existing remark.
+    _previousDescription =
+        remarkController.text.trim();
+
+    _lastRecognizedWords = '';
+
+    _hasSpoken = false;
+  });
+
+  debugPrint(
+    'VOICE LANGUAGE CHANGED: $_selectedLanguage',
+  );
+}
     setState(() {
       _selectedLanguage = language;
 
@@ -902,6 +997,7 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
         dealerVisitBloc.state.addLeaveStatus == AddDealerVisitStatus.loading) {
       return;
     }
+
     if (widget.dealerId.trim().isEmpty) {
       _showError('Dealer ID is empty');
       return;
@@ -1835,45 +1931,647 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
   //   );
   // }
 
-  Widget _buildRemarkField() {
-    final bool disabled =
-        _voiceActive ||
-        _isSubmitting ||
-        _submissionCompleted ||
-        dealerVisitBloc.state.addLeaveStatus == AddDealerVisitStatus.loading;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ==========================================
-        // VISIT REMARK HEADER WITH LANGUAGE DROPDOWN
-        // ==========================================
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: _sectionTitle(Icons.edit_note_rounded, 'Visit Remark'),
+ // ==========================================================
+// OPEN AI REMARK ASSISTANT
+// ==========================================================
+
+Future<void> _openRemarkAiAssistant() async {
+
+  if (!mounted || _remarkDisabled) {
+    return;
+  }
+
+  // ==========================================================
+  // GET EXISTING REMARK
+  // ==========================================================
+
+  final String originalRemark =
+      remarkController.text;
+
+  if (originalRemark.trim().isEmpty) {
+
+    _showMessage(
+      'Please enter or speak a remark first.',
+    );
+
+    return;
+  }
+
+  // ==========================================================
+  // CHECK BLOC REGISTRATION
+  // ==========================================================
+
+  if (!sl.isRegistered<RemarkAiBloc>()) {
+
+    _showMessage(
+      'AI Remark BLoC is not registered.',
+    );
+
+    return;
+  }
+
+  // ==========================================================
+  // CLOSE KEYBOARD
+  // ==========================================================
+
+  FocusScope.of(context).unfocus();
+
+  _silenceTimer?.cancel();
+
+  setState(() {
+
+    _aiSheetOpen = true;
+
+    // Ignore delayed speech recognition results.
+    _voiceSession++;
+  });
+
+  try {
+
+    // ========================================================
+    // OPEN AI BOTTOM SHEET
+    // ========================================================
+
+    final String? generatedRemark =
+        await showModalBottomSheet<String>(
+
+      context: context,
+
+      isScrollControlled: true,
+
+      useSafeArea: true,
+
+      backgroundColor: context.cardBackgroundColor,
+
+      shape: const RoundedRectangleBorder(
+
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
+        ),
+      ),
+
+      clipBehavior: Clip.antiAlias,
+
+      builder: (sheetContext) {
+
+       
+       
+        // return BlocProvider<RemarkAiBloc>(
+
+        //   create: (_) => sl<RemarkAiBloc>(),
+
+        //   child: RemarkAiBottomSheet(
+
+        //     originalRemark: originalRemark,
+
+        //     maxLength: _descriptionLimit,
+        //   ),
+        // );
+
+
+  return BlocProvider<RemarkAiBloc>(
+    create: (_) => sl<RemarkAiBloc>(),
+
+    child: RemarkAiBottomSheet(
+      originalRemark: originalRemark,
+      maxLength: _descriptionLimit,
+
+      // ADD THIS CALLBACK
+      onRemarkChanged: (String generatedRemark) {
+        if (!mounted || _disposed) return;
+
+        setState(() {
+          remarkController.value = TextEditingValue(
+            text: generatedRemark,
+            selection: TextSelection.collapsed(
+              offset: generatedRemark.length,
+            ),
+          );
+
+          _previousDescription = generatedRemark;
+          _lastRecognizedWords = '';
+        });
+      },
+    ),
+  );
+
+      },
+    );
+
+    if (!mounted || _disposed) {
+      return;
+    }
+
+    // ========================================================
+    // USER CANCELLED
+    // ========================================================
+
+    if (generatedRemark == null ||
+        generatedRemark.trim().isEmpty) {
+
+      return;
+    }
+
+    final String updatedRemark =
+        generatedRemark.trim();
+
+    // ========================================================
+    // VALIDATE CHARACTER LIMIT
+    // ========================================================
+
+    if (updatedRemark.characters.length >
+        _descriptionLimit) {
+
+      _showMessage(
+        'Maximum $_descriptionLimit characters allowed.',
+      );
+
+      return;
+    }
+
+    // ========================================================
+    // PREVENT OVERWRITING CHANGED REMARK
+    // ========================================================
+
+    if (remarkController.text != originalRemark) {
+
+      _showMessage(
+        'Remark changed. Please reopen AI Assist.',
+      );
+
+      return;
+    }
+
+    // ========================================================
+    // UPDATE REMARK TEXT FIELD
+    // ========================================================
+
+    setState(() {
+
+      remarkController.value = TextEditingValue(
+
+        text: updatedRemark,
+
+        selection: TextSelection.collapsed(
+          offset: updatedRemark.length,
+        ),
+      );
+
+      _previousDescription = updatedRemark;
+
+      _lastRecognizedWords = '';
+    });
+
+    debugPrint('AI REMARK APPLIED SUCCESSFULLY');
+
+    _showMessage(
+      'Remark updated successfully.',
+    );
+
+  } catch (e) {
+
+    debugPrint(
+      'AI REMARK ERROR TYPE: ${e.runtimeType}',
+    );
+
+    if (!mounted || _disposed) {
+      return;
+    }
+
+    _showMessage(
+      'Unable to open AI Remark Assistant.',
+    );
+
+  } finally {
+
+    if (mounted && !_disposed) {
+
+      setState(() {
+
+        _aiSheetOpen = false;
+      });
+    }
+  }
+}
+
+
+
+// Widget _buildRemarkField() {
+//   final bool disabled =
+//       _voiceActive ||
+//       _isSubmitting ||
+//       _submissionCompleted ||
+//       dealerVisitBloc.state.addLeaveStatus ==
+//           AddDealerVisitStatus.loading;
+
+//   return Column(
+//     crossAxisAlignment: CrossAxisAlignment.start,
+//     children: [
+//       // ==========================================
+//       // VISIT REMARK HEADER WITH LANGUAGE DROPDOWN
+//       // ==========================================
+
+//       Row(
+//         crossAxisAlignment: CrossAxisAlignment.center,
+//         children: [
+//           Expanded(
+//             child: _sectionTitle(
+//               Icons.edit_note_rounded,
+//               'Visit Remark',
+//             ),
+//           ),
+
+//           const SizedBox(width: 8),
+
+//           // LANGUAGE DROPDOWN
+//           Container(
+//             padding: const EdgeInsets.symmetric(
+//               horizontal: 10,
+//               vertical: 2,
+//             ),
+//             decoration: BoxDecoration(
+//               color: primaryGreen.withValues(alpha: 0.06),
+
+//               borderRadius: BorderRadius.circular(10),
+
+//               border: Border.all(
+//                 color: primaryGreen.withValues(alpha: 0.25),
+//               ),
+//             ),
+
+//             child: DropdownButtonHideUnderline(
+//               child: DropdownButton<String>(
+//                 value: _selectedLanguage,
+
+//                 isDense: true,
+
+//                 dropdownColor: context.cardBackgroundColor,
+
+//                 borderRadius: BorderRadius.circular(12),
+
+//                 icon: Icon(
+//                   Icons.keyboard_arrow_down_rounded,
+//                   size: 18,
+//                   color: primaryGreen,
+//                 ),
+
+//                 style: TextStyle(
+//                   fontSize: 12,
+//                   fontWeight: FontWeight.w600,
+//                   color: textColor,
+//                 ),
+
+//                 items: _languages.entries.map((entry) {
+//                   return DropdownMenuItem<String>(
+//                     value: entry.key,
+//                     child: Text(entry.value),
+//                   );
+//                 }).toList(),
+
+//                 onChanged: disabled
+//                     ? null
+//                     : (value) {
+//                         if (value != null) {
+//                           _changeLanguage(value);
+//                         }
+//                       },
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+
+//       const SizedBox(height: 8),
+
+//       // ==========================================
+//       // REMARK TEXT FIELD
+//       // ==========================================
+
+//       Container(
+//         decoration: BoxDecoration(
+//           color: context.cardBackgroundColor,
+
+//           borderRadius: BorderRadius.circular(11),
+
+//           border: Border.all(
+//             color: context.borderColor,
+//           ),
+//         ),
+
+//         child: TextField(
+//           key: _fieldKeys['remark'],
+
+//           focusNode: _fieldFocus['remark'],
+
+//           controller: remarkController,
+
+//           minLines: 3,
+//           maxLines: 5,
+
+//           maxLength: _descriptionLimit,
+
+//           readOnly: disabled,
+
+//           keyboardType: TextInputType.multiline,
+
+//           textCapitalization: TextCapitalization.sentences,
+
+//           textAlignVertical: TextAlignVertical.top,
+
+//           style: AppTextStyles.input.copyWith(
+//             color: textColor,
+//           ),
+
+//           decoration: InputDecoration(
+//             hintText: 'Enter visit remark...',
+
+//             hintStyle: AppTextStyles.inputHint.copyWith(
+//               color: context.secondaryTextColor,
+//             ),
+
+//             prefixIcon: Padding(
+//               padding: const EdgeInsets.only(
+//                 left: 11,
+//                 right: 3,
+//                 top: 9,
+//               ),
+
+//               child: Icon(
+//                 Icons.edit_note_rounded,
+//                 color: primaryGreen,
+//                 size: 21,
+//               ),
+//             ),
+
+//             prefixIconConstraints: const BoxConstraints(
+//               minWidth: 40,
+//             ),
+
+//             border: InputBorder.none,
+
+//             contentPadding: const EdgeInsets.fromLTRB(
+//               4,
+//               10,
+//               10,
+//               10,
+//             ),
+
+//             // ======================================
+//             // MICROPHONE BUTTON - AUTOMATIC STOP
+//             // ======================================
+
+//             suffixIcon: Padding(
+//               padding: const EdgeInsets.all(7),
+
+//               child: Column(
+//                 mainAxisSize: MainAxisSize.min,
+//                 children: [
+//                   AnimatedContainer(
+//                     duration: const Duration(
+//                       milliseconds: 250,
+//                     ),
+
+//                     decoration: BoxDecoration(
+//                       shape: BoxShape.circle,
+
+//                       color: _isListening
+//                           ? Colors.red.withValues(alpha: 0.12)
+//                           : primaryGreen.withValues(alpha: 0.10),
+
+//                       boxShadow: _isListening
+//                           ? [
+//                               BoxShadow(
+//                                 color: Colors.red.withValues(
+//                                   alpha: 0.25,
+//                                 ),
+//                                 blurRadius: 10,
+//                                 spreadRadius: 2,
+//                               ),
+//                             ]
+//                           : [],
+//                     ),
+
+//                     child: IconButton(
+//                       tooltip: _isListening
+//                           ? 'Listening...'
+//                           : 'Start voice typing',
+
+//                       // Only start recognition.
+//                       // No manual Stop button.
+//                       onPressed: disabled
+//                           ? null
+//                           : _startListening,
+
+//                       icon: _speechBusy
+//                           ? SizedBox(
+//                               width: 20,
+//                               height: 20,
+//                               child: CircularProgressIndicator(
+//                                 strokeWidth: 2,
+//                                 color: primaryGreen,
+//                               ),
+//                             )
+//                           : Icon(
+//                               Icons.mic_rounded,
+
+//                               size: 23,
+
+//                               color: _isListening
+//                                   ? Colors.red
+//                                   : primaryGreen,
+//                             ),
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           ),
+//         ),
+//       ),
+
+//       // ==========================================
+//       // LISTENING STATUS
+//       // ==========================================
+
+//       if (_isListening)
+//         Container(
+//           width: double.infinity,
+
+//           margin: const EdgeInsets.only(
+//             top: 8,
+//             bottom: 5,
+//           ),
+
+//           padding: const EdgeInsets.symmetric(
+//             horizontal: 12,
+//             vertical: 10,
+//           ),
+
+//           decoration: BoxDecoration(
+//             color: Colors.red.withValues(alpha: 0.06),
+
+//             borderRadius: BorderRadius.circular(10),
+
+//             border: Border.all(
+//               color: Colors.red.withValues(alpha: 0.20),
+//             ),
+//           ),
+
+//           child: Row(
+//             children: [
+//               const SizedBox(
+//                 width: 15,
+//                 height: 15,
+//                 child: CircularProgressIndicator(
+//                   color: Colors.red,
+//                   strokeWidth: 2,
+//                 ),
+//               ),
+
+//               const SizedBox(width: 9),
+
+//               Expanded(
+//                 child: Text(
+//                   _selectedLanguage == 'mr_IN'
+//                       ? 'ऐकत आहे... कृपया बोला'
+//                       : _selectedLanguage == 'hi_IN'
+//                           ? 'सुन रहा है... कृपया बोलिए'
+//                           : 'Listening... Please speak',
+
+//                   style: const TextStyle(
+//                     color: Colors.red,
+//                     fontSize: 12,
+//                     fontWeight: FontWeight.w600,
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//     ],
+//   );
+// }
+
+
+// ==========================================================
+// REMARK FIELD WITH AI ASSIST
+// ==========================================================
+
+Widget _buildRemarkField() {
+
+  final bool disabled = _remarkDisabled;
+
+  return Column(
+
+    crossAxisAlignment: CrossAxisAlignment.start,
+
+    children: [
+
+      // ======================================================
+      // REMARK HEADER
+      // ======================================================
+
+      Row(
+
+        crossAxisAlignment: CrossAxisAlignment.center,
+
+        children: [
+
+          Expanded(
+
+            child: _sectionTitle(
+
+              Icons.edit_note_rounded,
+
+              'Visit Remark',
             ),
 
             const SizedBox(width: 8),
 
-            // LANGUAGE DROPDOWN
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-              decoration: BoxDecoration(
-                color: primaryGreen.withValues(alpha: 0.06),
+          // ==================================================
+          // VOICE LANGUAGE DROPDOWN
+          // ==================================================
+
+          Container(
+
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 2,
+            ),
+
+            decoration: BoxDecoration(
+
+              color: primaryGreen.withValues(
+                alpha: 0.06,
+              ),
 
                 borderRadius: BorderRadius.circular(10),
 
-                border: Border.all(color: primaryGreen.withValues(alpha: 0.25)),
+              border: Border.all(
+
+                color: primaryGreen.withValues(
+                  alpha: 0.25,
+                ),
               ),
 
+            child: DropdownButtonHideUnderline(
+
+              child: DropdownButton<String>(
+
+                value: _selectedLanguage,
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: _selectedLanguage,
 
                   isDense: true,
 
+                dropdownColor:
+                    context.cardBackgroundColor,
+
+                borderRadius:
+                    BorderRadius.circular(12),
+
+                icon: Icon(
+
+                  Icons.keyboard_arrow_down_rounded,
+
+                  size: 18,
+
+                  color: primaryGreen,
+                ),
+
+                style: TextStyle(
+
+                  fontSize: 12,
+
+                  fontWeight: FontWeight.w600,
+
+                  color: textColor,
+                ),
+
+                items: _languages.entries.map((entry) {
+
+                  return DropdownMenuItem<String>(
+
+                    value: entry.key,
+
+                    child: Text(entry.value),
+                  );
+
+                }).toList(),
+
+                onChanged: disabled
+
+                    ? null
+
+                    : (value) {
+
+                        if (value != null) {
+
+                          _changeLanguage(value);
+                        }
+                      },
                   dropdownColor: context.cardBackgroundColor,
 
                   borderRadius: BorderRadius.circular(12),
@@ -1910,6 +2608,306 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
           ],
         ),
 
+      // ======================================================
+      // REMARK CONTAINER
+      // ======================================================
+
+      Container(
+
+        width: double.infinity,
+
+        decoration: BoxDecoration(
+
+          color: context.cardBackgroundColor,
+
+          borderRadius: BorderRadius.circular(12),
+
+          border: Border.all(
+
+            color: context.borderColor,
+          ),
+        ),
+
+        child: Column(
+
+          crossAxisAlignment: CrossAxisAlignment.start,
+
+          children: [
+
+            // ==================================================
+            // REMARK TEXT FIELD
+            // ==================================================
+
+            TextField(
+
+              key: _fieldKeys['remark'],
+
+              focusNode: _fieldFocus['remark'],
+
+              controller: remarkController,
+
+              minLines: 3,
+
+              maxLines: 5,
+
+              maxLength: _descriptionLimit,
+
+              readOnly: disabled,
+
+              keyboardType: TextInputType.multiline,
+
+              textCapitalization:
+                  TextCapitalization.sentences,
+
+              textAlignVertical: TextAlignVertical.top,
+
+              style: AppTextStyles.input.copyWith(
+
+                color: textColor,
+              ),
+
+              decoration: InputDecoration(
+
+                hintText: 'Enter visit remark...',
+
+                // Hide default character counter.
+                counterText: '',
+
+                hintStyle: AppTextStyles.inputHint.copyWith(
+
+                  color: context.secondaryTextColor,
+                ),
+
+                prefixIcon: Padding(
+
+                  padding: const EdgeInsets.only(
+
+                    left: 11,
+
+                    right: 3,
+
+                    top: 9,
+                  ),
+
+                  child: Icon(
+
+                    Icons.edit_note_rounded,
+
+                    color: primaryGreen,
+
+                    size: 21,
+                  ),
+                ),
+
+                prefixIconConstraints:
+                    const BoxConstraints(
+
+                  minWidth: 40,
+                ),
+
+                border: InputBorder.none,
+
+                enabledBorder: InputBorder.none,
+
+                focusedBorder: InputBorder.none,
+
+                contentPadding:
+                    const EdgeInsets.fromLTRB(
+
+                  4,
+
+                  12,
+
+                  10,
+
+                  12,
+                ),
+
+                // ==============================================
+                // MICROPHONE BUTTON
+                // ==============================================
+
+                suffixIcon: Padding(
+
+                  padding: const EdgeInsets.all(7),
+
+                  child: Column(
+
+                    mainAxisSize: MainAxisSize.min,
+
+                    children: [
+
+                      AnimatedContainer(
+
+                        duration: const Duration(
+                          milliseconds: 250,
+                        ),
+
+                        decoration: BoxDecoration(
+
+                          shape: BoxShape.circle,
+
+                          color: _isListening
+
+                              ? Colors.red.withValues(
+                                  alpha: 0.12,
+                                )
+
+                              : primaryGreen.withValues(
+                                  alpha: 0.10,
+                                ),
+
+                          boxShadow: _isListening
+
+                              ? [
+
+                                  BoxShadow(
+
+                                    color: Colors.red.withValues(
+                                      alpha: 0.25,
+                                    ),
+
+                                    blurRadius: 10,
+
+                                    spreadRadius: 2,
+                                  ),
+                                ]
+
+                              : [],
+                        ),
+
+                        child: IconButton(
+
+                          tooltip: _isListening
+
+                              ? 'Listening...'
+
+                              : 'Start voice typing',
+
+                          onPressed: disabled
+
+                              ? null
+
+                              : _startListening,
+
+                          icon: _speechBusy
+
+                              ? SizedBox(
+
+                                  width: 20,
+
+                                  height: 20,
+
+                                  child: CircularProgressIndicator(
+
+                                    strokeWidth: 2,
+
+                                    color: primaryGreen,
+                                  ),
+                                )
+
+                              : Icon(
+
+                                  Icons.mic_rounded,
+
+                                  size: 23,
+
+                                  color: _isListening
+
+                                      ? Colors.red
+
+                                      : primaryGreen,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // ==================================================
+            // DIVIDER
+            // ==================================================
+
+            Divider(
+
+              height: 1,
+
+              thickness: 0.7,
+
+              color: context.borderColor,
+            ),
+
+            // ==================================================
+            // AI ASSIST BUTTON AND CHARACTER COUNTER
+            // ==================================================
+
+            Padding(
+
+              padding: const EdgeInsets.symmetric(
+
+                horizontal: 10,
+
+                vertical: 7,
+              ),
+
+              child: ValueListenableBuilder<TextEditingValue>(
+
+                valueListenable: remarkController,
+
+                builder: (context, value, child) {
+
+                  final bool hasText =
+                      value.text.trim().isNotEmpty;
+
+                  final int characterCount =
+                      value.text.characters.length;
+
+                  return Row(
+
+                    children: [
+
+                      // ========================================
+                      // AI ASSIST BUTTON
+                      // ========================================
+
+                      RemarkAiButton(
+
+                        onPressed: disabled || !hasText
+
+                            ? null
+
+                            : _openRemarkAiAssistant,
+                      ),
+
+                      const Spacer(),
+
+                      // ========================================
+                      // CHARACTER COUNTER
+                      // ========================================
+
+                      Text(
+
+                        '$characterCount/$_descriptionLimit',
+
+                        style: TextStyle(
+
+                          fontSize: 11,
+
+                          fontWeight: FontWeight.w500,
+
+                          color: characterCount >=
+                                  _descriptionLimit
+
+                              ? Colors.red
+
+                              : context.secondaryTextColor,
+                        ),
+                      ),
+                    ],
+                  );
+                },
         const SizedBox(height: 8),
 
         // ==========================================
@@ -2030,8 +3028,39 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
                 ),
               ),
             ),
-          ),
+          ],
         ),
+      ),
+
+      // ======================================================
+      // SPEECH LISTENING STATUS
+      // ======================================================
+
+      if (_isListening)
+
+        Container(
+
+          width: double.infinity,
+
+          margin: const EdgeInsets.only(
+
+            top: 8,
+
+            bottom: 5,
+          ),
+
+          padding: const EdgeInsets.symmetric(
+
+            horizontal: 12,
+
+            vertical: 10,
+          ),
+
+          decoration: BoxDecoration(
+
+            color: Colors.red.withValues(
+              alpha: 0.06,
+            ),
 
         // ==========================================
         // LISTENING STATUS
@@ -2049,9 +3078,29 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
 
               borderRadius: BorderRadius.circular(10),
 
+            border: Border.all(
+
+              color: Colors.red.withValues(
+                alpha: 0.20,
+              ),
               border: Border.all(color: Colors.red.withValues(alpha: 0.20)),
             ),
 
+          child: Row(
+
+            children: [
+
+              const SizedBox(
+
+                width: 15,
+
+                height: 15,
+
+                child: CircularProgressIndicator(
+
+                  color: Colors.red,
+
+                  strokeWidth: 2,
             child: Row(
               children: [
                 const SizedBox(
@@ -2063,6 +3112,29 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
                   ),
                 ),
 
+              const SizedBox(width: 9),
+
+              Expanded(
+
+                child: Text(
+
+                  _selectedLanguage == 'mr_IN'
+
+                      ? 'ऐकत आहे... कृपया बोला'
+
+                      : _selectedLanguage == 'hi_IN'
+
+                          ? 'सुन रहा है... कृपया बोलिए'
+
+                          : 'Listening... Please speak',
+
+                  style: const TextStyle(
+
+                    color: Colors.red,
+
+                    fontSize: 12,
+
+                    fontWeight: FontWeight.w600,
                 const SizedBox(width: 9),
 
                 Expanded(
@@ -2086,6 +3158,7 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
       ],
     );
   }
+
 
   // ============================================================
   // LAST REMARKS
@@ -2514,7 +3587,13 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
           width: double.infinity,
 
           child: ElevatedButton(
-            onPressed: isLoading || _submissionCompleted ? null : _submit,
+        // onPressed: isLoading || _submissionCompleted ? null : _submit,
+
+        onPressed: isLoading ||
+        _aiSheetOpen ||
+        _voiceActive ||
+        _submissionCompleted? null: _submit,
+        
 
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryGreen,

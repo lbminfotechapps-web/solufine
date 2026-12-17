@@ -737,7 +737,7 @@ class _EditUpdateDealerState extends State<EditUpdateDealer> {
             AppDialog.show(
               context: context,
               message: state.errorMessage ?? 'Dealer Updated Successfully',
-              onButtonPressed: () => context.push('/farmers'),
+              onButtonPressed: () => context.push(AppRouter.visits),
             );
           }
           // ============================================

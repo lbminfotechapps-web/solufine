@@ -1,3 +1,6 @@
+import 'package:solufine/core/caller_id/caller_id_service.dart';
+import 'package:solufine/core/caller_id/dealer_caller_data.dart';
+
 import 'dealer_dashboard_page.dart';
 import 'dealer_report_dialog.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
@@ -1196,6 +1199,403 @@ class _DealerListItem extends StatelessWidget {
     }
   }
 
+
+
+//  Future<void> _handleDealerCall(
+//   BuildContext context,
+//   String mobile,
+// ) async {
+//   final phone = mobile.trim().replaceAll(
+//     RegExp(r'[\s()-]'),
+//     '',
+//   );
+
+//   if (phone.isEmpty) {
+//     return;
+//   }
+
+//   void showMessage(String message) {
+//     if (!context.mounted) return;
+
+//     ScaffoldMessenger.of(context).showSnackBar(
+//       SnackBar(
+//         content: Text(message),
+//       ),
+//     );
+//   }
+
+//   try {
+//     bool launched = false;
+
+//     // ========================================================
+//     // ANDROID CALL WITH SOLUFINE OVERLAY
+//     // ========================================================
+
+//     if (CallerIdService.isAndroid) {
+
+//       launched = await CallerIdService.makeCall(
+//         dealerId: dealer.outletId.toString(),
+
+//         dealerName: dealer.outletName,
+
+//         mobile: phone,
+
+//         personName: dealer.outletPerson,
+
+//         address: dealer.outletAddress,
+
+//         lastCall: dealer.lastDateTime ?? '',
+
+//         lastVisit: dealer.lastVisitDateTime ?? '',
+//       );
+
+//     } else {
+
+//       // ======================================================
+//       // IOS / OTHER PLATFORM FALLBACK
+//       // ======================================================
+
+//       launched = await launchUrl(
+//         Uri(
+//           scheme: 'tel',
+//           path: phone,
+//         ),
+
+//         mode: LaunchMode.externalApplication,
+//       );
+//     }
+
+//     // ========================================================
+//     // EXISTING CALL EVENT API
+//     // ========================================================
+
+//     if (launched) {
+
+//       await DealerCallEvent(
+//         dealer.outletId,
+//         phone,
+//       );
+
+//     } else {
+//       showMessage(
+//         'Unable to start call. Check phone '
+//         'and overlay permissions.',
+//       );
+//     }
+
+//   } catch (e, stackTrace) {
+
+//     debugPrint(
+//       '[DEALER CALL] Error: $e',
+//     );
+
+//     debugPrintStack(
+//       stackTrace: stackTrace,
+//     );
+
+//     showMessage('Unable to make phone call');
+//   }
+// }
+
+
+
+
+// Future<void> _handleDealerCall(
+//   BuildContext context,
+//   String mobile,
+// ) async {
+//   // ==========================================================
+//   // 1. NORMALIZE MOBILE NUMBER
+//   // ==========================================================
+
+//   final String phone = mobile.trim().replaceAll(
+//     RegExp(r'[\s()-]'),
+//     '',
+//   );
+
+//   // ==========================================================
+//   // 2. VALIDATE MOBILE NUMBER
+//   // ==========================================================
+
+//   if (!RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)) {
+//     debugPrint('[DEALER CALL] Invalid mobile number');
+//     return;
+//   }
+
+//   bool launched = false;
+
+//   try {
+//     // ========================================================
+//     // 3. OPEN DEFAULT PHONE DIALER
+//     // ========================================================
+
+//     final Uri phoneUri = Uri(
+//       scheme: 'tel',
+//       path: phone,
+//     );
+
+//     launched = await launchUrl(
+//       phoneUri,
+//       mode: LaunchMode.externalApplication,
+//     );
+
+//   } catch (e, stackTrace) {
+//     debugPrint('[DEALER CALL] Launch error: $e');
+
+//     debugPrintStack(
+//       stackTrace: stackTrace,
+//     );
+//   }
+
+//   // ==========================================================
+//   // 4. CHECK CALL LAUNCH STATUS
+//   // ==========================================================
+
+//   if (!launched) {
+//     debugPrint('[DEALER CALL] Call was not launched');
+//     return;
+//   }
+
+//   debugPrint('[DEALER CALL] Dialer launched successfully');
+
+//   // ==========================================================
+//   // 5. EXISTING DEALER CALL EVENT API
+//   // ==========================================================
+
+//   try {
+//     await DealerCallEvent(
+//       dealer.outletId.toString(),
+//       phone,
+//     );
+
+//     debugPrint('[DEALER CALL] Call event request completed');
+
+//   } catch (e, stackTrace) {
+//     debugPrint('[DEALER CALL] Call event API error: $e');
+
+//     debugPrintStack(
+//       stackTrace: stackTrace,
+//     );
+//   }
+
+//   // ==========================================================
+//   // IMPORTANT:
+//   //
+//   // Do not display or close the Caller ID overlay here.
+//   //
+//   // Global CallerIdService automatically:
+//   // 1. Detects the call.
+//   // 2. Gets the mobile number when available.
+//   // 3. Detects call disconnection.
+//   // 4. Searches the server dealer database.
+//   // 5. Displays the appropriate dialog.
+//   // ==========================================================
+// }
+
+
+
+Future<void> _handleDealerCall(
+  BuildContext context,
+  String mobile,
+) async {
+  // ==========================================================
+  // 1. NORMALIZE MOBILE NUMBER
+  // ==========================================================
+
+  final String phone = mobile.trim().replaceAll(
+    RegExp(r'[\s()-]'),
+    '',
+  );
+
+  // ==========================================================
+  // 2. VALIDATE MOBILE NUMBER
+  // ==========================================================
+
+  if (!RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)) {
+    debugPrint('[DEALER CALL] Invalid mobile number');
+
+    return;
+  }
+
+  bool launched = false;
+
+  CallerIdService? callerService;
+
+  Object? preparedCallToken;
+
+  // ==========================================================
+  // 3. SAVE SELECTED DEALER BEFORE OPENING DIALER
+  // ==========================================================
+
+  try {
+    if (CallerIdService.isAndroid &&
+        sl.isRegistered<CallerIdService>()) {
+
+      callerService = sl<CallerIdService>();
+
+      final normalizedMobile =
+          normalizeDealerMobile(phone);
+
+      if (normalizedMobile.isNotEmpty) {
+
+        final caller = DealerCallerData(
+          status: DealerCallerStatus.registered,
+
+          dealerId: dealer.outletId.toString(),
+
+          shopName: dealer.outletName,
+
+          dealerName: dealer.outletPerson,
+
+          mobile: normalizedMobile,
+
+          address: dealer.outletAddress,
+
+          lastCall: dealer.lastDateTime ?? '',
+
+          lastVisit: dealer.lastVisitDateTime ?? '',
+
+          direction: 'outgoing',
+
+          message:
+              'Selected from Dealer List. '
+              'Confirm this was the dealer you called.',
+        );
+
+        // IMPORTANT:
+        // Save selected dealer before launching call.
+
+        preparedCallToken =
+            await callerService.prepareDealerCall(
+          caller,
+        );
+
+        debugPrint(
+          '[DEALER CALL] Dealer context prepared: '
+          '${preparedCallToken != null}',
+        );
+      }
+    }
+
+  } catch (e, stackTrace) {
+
+    debugPrint(
+      '[DEALER CALL] Prepare dealer error: $e',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+  }
+
+  // ==========================================================
+  // 4. OPEN DEFAULT PHONE DIALER
+  // ==========================================================
+
+  try {
+    if (!context.mounted) {
+
+      callerService?.cancelPreparedDealerCall(
+        preparedCallToken,
+      );
+
+      return;
+    }
+
+    final Uri phoneUri = Uri(
+      scheme: 'tel',
+      path: phone,
+    );
+
+    launched = await launchUrl(
+      phoneUri,
+      mode: LaunchMode.externalApplication,
+    );
+
+  } catch (e, stackTrace) {
+
+    debugPrint('[DEALER CALL] Launch error: $e');
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+  }
+
+  // ==========================================================
+  // 5. CHECK CALL LAUNCH STATUS
+  // ==========================================================
+
+  if (!launched) {
+
+    // Clear selected dealer if dialer fails.
+
+    callerService?.cancelPreparedDealerCall(
+      preparedCallToken,
+    );
+
+    debugPrint(
+      '[DEALER CALL] Call was not launched',
+    );
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Unable to open phone dialer.',
+          ),
+        ),
+      );
+    }
+
+    return;
+  }
+
+  debugPrint(
+    '[DEALER CALL] Dialer launched successfully',
+  );
+
+  // ==========================================================
+  // 6. EXISTING DEALER CALL EVENT API
+  // ==========================================================
+
+  try {
+
+    await DealerCallEvent(
+      dealer.outletId.toString(),
+      phone,
+    );
+
+    debugPrint(
+      '[DEALER CALL] Call event request completed',
+    );
+
+  } catch (e, stackTrace) {
+
+    debugPrint(
+      '[DEALER CALL] Call event API error: $e',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+  }
+
+  // ==========================================================
+  // 7. AFTER CALL DISCONNECTION
+  // ==========================================================
+
+  // CallerIdService automatically:
+  //
+  // 1. Detects call started.
+  // 2. Associates selected dealer with call session.
+  // 3. Detects call disconnected.
+  // 4. Displays registered dealer dialog for confirmation.
+  //
+  // Do not manually open dialog from this function.
+}
+
+
+
   @override
   Widget build(BuildContext context) {
     final name = dealer.outletName.trim();
@@ -1314,18 +1714,49 @@ class _DealerListItem extends StatelessWidget {
 
             Row(
               children: [
+
+                
+                // Expanded(
+                //   child: _DealerDetail(
+                //     icon: Icons.phone_outlined,
+                //     label: 'Mobile Number',
+                //     text: mobile.isEmpty ? 'Not available' : mobile,
+                //     onTap: mobile.isEmpty
+                //         ? null
+                //         : () {
+                //             callFarmer(mobile);
+                //           },
+                //   ),
+                // ),
+
+
                 Expanded(
-                  child: _DealerDetail(
+                  child: 
+
+
+                  _DealerDetail(
                     icon: Icons.phone_outlined,
+
                     label: 'Mobile Number',
-                    text: mobile.isEmpty ? 'Not available' : mobile,
+
+                    text: mobile.isEmpty
+                        ? 'Not available'
+                        : mobile,
+
                     onTap: mobile.isEmpty
                         ? null
-                        : () {
-                            callFarmer(mobile);
+                        : () async {
+                            await _handleDealerCall(
+                              context,
+                              mobile,
+                            );
                           },
                   ),
+
+
                 ),
+
+
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   key: mapKey,
@@ -1441,34 +1872,76 @@ class _DealerListItem extends StatelessWidget {
                     ),
                   ),
                 if (locationNotAvailable || showPin) const SizedBox(width: 6),
-                Expanded(
-                  child: FilledButton.icon(
-                    key: callKey,
-                    onPressed: mobile.isEmpty
-                        ? null
-                        : () {
-                            if (mobile.isNotEmpty) {
-                              callFarmer(mobile);
-                              DealerCallEvent(dealer.outletId, mobile);
-                            } else {
-                              debugPrint('Phone number is missing');
-                            }
-                          },
-                    icon: const Icon(Icons.call_outlined, size: 15),
-                    label: Text('Call', style: AppTextStyles.buttonSmall),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.primaryColor,
-                      foregroundColor: context.onPrimaryColor,
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
+
+
+
+                // Expanded(
+                //   child: FilledButton.icon(
+                //     key: callKey,
+                //     onPressed: mobile.isEmpty
+                //         ? null
+                //         : () {
+                //             if (mobile.isNotEmpty) {
+                //               callFarmer(mobile);
+                //               DealerCallEvent(dealer.outletId, mobile);
+                //             } else {
+                //               debugPrint('Phone number is missing');
+                //             }
+                //           },
+                //     icon: const Icon(Icons.call_outlined, size: 15),
+                //     label: Text('Call', style: AppTextStyles.buttonSmall),
+                //     style: FilledButton.styleFrom(
+                //       backgroundColor: context.primaryColor,
+                //       foregroundColor: context.onPrimaryColor,
+                //       minimumSize: const Size(0, 36),
+                //       padding: const EdgeInsets.symmetric(
+                //         horizontal: 8,
+                //         vertical: 8,
+                //       ),
+                //       textStyle: AppTextStyles.buttonSmall,
+                //       shape: shape,
+                //     ),
+                //   ),
+                // ),
+
+
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: callKey,
+
+                      onPressed: mobile.isEmpty
+                          ? null
+                          : () async {
+                              await _handleDealerCall(
+                                context,
+                                mobile,
+                              );
+                            },
+
+                      icon: const Icon(
+                        Icons.call_outlined,
+                        size: 15,
                       ),
-                      textStyle: AppTextStyles.buttonSmall,
-                      shape: shape,
+
+                      label: Text(
+                        'Call',
+                        style: AppTextStyles.buttonSmall,
+                      ),
+
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.primaryColor,
+                        foregroundColor: context.onPrimaryColor,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        textStyle: AppTextStyles.buttonSmall,
+                        shape: shape,
+                      ),
                     ),
                   ),
-                ),
+
                 const SizedBox(width: 6),
                 IconButton.outlined(
                   key: editKey,

@@ -23,6 +23,9 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:characters/characters.dart';
 import 'dart:async';
 
+// NEW: Web platform detection
+import 'package:flutter/foundation.dart';
+
 class LastForceOutScreen extends StatefulWidget {
   final PunchStatEntity? punchStat;
 
@@ -135,6 +138,48 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
   //   );
   // }
 
+   // ===========================================================================
+// UPDATED: LOAD VEHICLE FOR PREVIOUS PUNCH DATE
+// ===========================================================================
+
+Future<void> _loadVehicleTypes() async {
+  try {
+    final userData =
+        await SecureStorage.instance.getUserData();
+
+    if (!mounted) return;
+
+    final userId = int.tryParse(
+      userData?['user_id']?.toString() ?? '',
+    );
+
+    if (userId == null || userId <= 0) {
+      return;
+    }
+
+    final punchDate = DateFormat('dd-MM-yyyy').parseStrict(
+      dateController.text.trim(),
+    );
+
+    final apiDate = DateFormat('yyyy-MM-dd').format(
+      punchDate,
+    );
+
+    debugPrint('======================================');
+    debugPrint('VEHICLE API DATE: $apiDate');
+    debugPrint('IS WEB: $kIsWeb');
+    debugPrint('======================================');
+
+    context.read<QuickAcessBloc>().add(
+      VehicleTypeEvent(
+        userId,
+        apiDate,
+      ),
+    );
+
+  } catch (e, stackTrace) {
+    debugPrint('VEHICLE LOAD ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
   Future<void> _loadVehicleTypes() async {
     final userData = await SecureStorage.instance.getUserData();
 
@@ -173,18 +218,85 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
 
     context.read<QuickAcessBloc>().add(VehicleTypeEvent(userId, requestDate));
   }
+}
 
-  VehicleTypeEntity? _getMatchedVehicle(QuickAccessState state) {
-    for (final vehicle in state.vehicleList) {
-      if (vehicle.vehicleTypeId.isNotEmpty &&
-          vehicle.vehicleTypeId != '0' &&
-          vehicle.vehicleTypeId == vehicle.vehicleTypeIdValue) {
-        return vehicle;
-      }
+
+
+  // VehicleTypeEntity? _getMatchedVehicle(QuickAccessState state) {
+  //   for (final vehicle in state.vehicleList) {
+  //     if (vehicle.vehicleTypeId.isNotEmpty &&
+  //         vehicle.vehicleTypeId != '0' &&
+  //         vehicle.vehicleTypeId == vehicle.vehicleTypeIdValue) {
+  //       return vehicle;
+  //     }
+  //   }
+  //   return null;
+  // }
+
+
+  // UPDATED: Vehicle matching with detailed debugging
+
+VehicleTypeEntity? _getMatchedVehicle(QuickAccessState state) {
+  debugPrint('======================================');
+  debugPrint('TOTAL VEHICLES: ${state.vehicleList.length}');
+
+  for (final vehicle in state.vehicleList) {
+    final vehicleId = vehicle.vehicleTypeId.trim();
+    final selectedVehicleId = vehicle.vehicleTypeIdValue.trim();
+
+    debugPrint('VEHICLE ID: $vehicleId');
+    debugPrint('SELECTED VEHICLE ID: $selectedVehicleId');
+    debugPrint('OPENING CLOSING KM: ${vehicle.openingClosingKm}');
+
+    if (vehicleId.isNotEmpty &&
+        vehicleId != '0' &&
+        vehicleId == selectedVehicleId) {
+
+      debugPrint('MATCHED VEHICLE FOUND: $vehicleId');
+
+      return vehicle;
     }
-    return null;
   }
 
+  debugPrint('NO MATCHING VEHICLE FOUND');
+  debugPrint('======================================');
+
+  return null;
+}
+
+
+
+  // bool _showKmFields(QuickAccessState state) {
+  //   final vehicle = _getMatchedVehicle(state);
+  //   final show = vehicle?.openingClosingKm != '0';
+  //   debugPrint(
+  //     'LastForceOut KM visibility: show=$show, '
+  //     'matchedVehicleId=${vehicle?.vehicleTypeId}, '
+  //     'vehicleTypeIdValue=${vehicle?.vehicleTypeIdValue}, '
+  //     'openingClosingKm=${vehicle?.openingClosingKm}, '
+  //     'vehicleCount=${state.vehicleList.length}',
+  //   );
+  //   return show;
+  // }
+
+
+
+
+// ===========================================================================
+// UPDATED: KM VISIBILITY - MOBILE AND WEB
+// ===========================================================================
+
+
+bool _showKmFields(QuickAccessState state) {
+  final vehicle = _getMatchedVehicle(state);
+
+  // UPDATED: Preserve original behavior.
+  if (vehicle == null) {
+    debugPrint(
+      'No matching vehicle. Displaying KM fields.',
+    );
+
+    return true;
   bool _showKmFields(QuickAccessState state) {
     final vehicle = _getMatchedVehicle(state);
 
@@ -214,6 +326,23 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
   //   );
   //   return show;
   // }
+
+  final kmStatus = vehicle.openingClosingKm.trim();
+
+  final show = kmStatus != '0';
+
+  debugPrint(
+    'LastForceOut KM visibility: show=$show, '
+    'matchedVehicleId=${vehicle.vehicleTypeId}, '
+    'vehicleTypeIdValue=${vehicle.vehicleTypeIdValue}, '
+    'openingClosingKm=$kmStatus, '
+    'vehicleCount=${state.vehicleList.length}',
+  );
+
+  return show;
+}
+
+
 
   // ===========================================================================
   // DATE FORMAT
@@ -285,19 +414,22 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
   // SUBMIT
   // ===========================================================================
 
-  Future<void> _submitPunch() async {
-    if (isLoading || _submittedSuccessfully) {
-      return;
-    }
+//   Future<void> _submitPunch() async {
+//     if (isLoading || _submittedSuccessfully) {
+//       return;
+//     }
 
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+//     if (!_formKey.currentState!.validate()) {
+//       return;
+//     }
 
-    // -------------------------------------------------------------------------
-    // MANUAL CLOSING KM VALIDATION
-    // -------------------------------------------------------------------------
+//     // -------------------------------------------------------------------------
+//     // MANUAL CLOSING KM VALIDATION
+//     // -------------------------------------------------------------------------
 
+//     final kmError = _showKmFields(context.read<QuickAcessBloc>().state)
+//         ? _validateKm(closingKmController.text, 'Closing KM')
+//         : null;
     final vehicleState = context.read<QuickAcessBloc>().state;
     final matchedVehicle = _getMatchedVehicle(vehicleState);
 
@@ -319,14 +451,17 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
         ? _validateKm(closingKmController.text, 'Closing KM')
         : null;
 
-    if (kmError != null) {
-      setState(() {
-        closingKmError = kmError;
-      });
+//     if (kmError != null) {
+//       setState(() {
+//         closingKmError = kmError;
+//       });
 
-      return;
-    }
+//       return;
+//     }
 
+//     // -------------------------------------------------------------------------
+//     // USER
+//     // -------------------------------------------------------------------------
     // if (kmError != null) {
     //   setState(() {
     //     closingKmError = kmError;
@@ -339,35 +474,312 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
     // USER
     // -------------------------------------------------------------------------
 
-    final userData = await SecureStorage.instance.getUserData();
+//     final userData = await SecureStorage.instance.getUserData();
 
-    final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
+//     final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
 
-    if (userId == null) {
-      if (!mounted) {
-        return;
-      }
+//     if (userId == null) {
+//       if (!mounted) {
+//         return;
+//       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'User information not found',
-            style: AppTextStyles.body,
-          ),
-        ),
-      );
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(
+//           content: Text(
+//             'User information not found',
+//             style: AppTextStyles.body,
+//           ),
+//         ),
+//       );
 
-      return;
-    }
+//       return;
+//     }
 
+//     setState(() {
+//       isLoading = true;
+//       _submissionSent = true;
+//     });
+
+//     // -------------------------------------------------------------------------
+//     // DISPLAY DATE -> API DATE
+//     // -------------------------------------------------------------------------
+
+//     String apiDate = '';
+
+//     try {
+//       final displayDate = DateFormat(
+//         'dd-MM-yyyy',
+//       ).parseStrict(dateController.text.trim());
+
+//       apiDate = DateFormat('yyyy-MM-dd').format(displayDate);
+//     } catch (e) {
+//       apiDate = dateController.text.trim();
+//     }
+
+//     debugPrint('DISPLAY DATE : ${dateController.text}');
+
+//     debugPrint('API DATE     : $apiDate');
+
+//     try {
+//       // // -----------------------------------------------------------------------
+//       // // BATTERY
+//       // // -----------------------------------------------------------------------
+
+//       // final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
+
+//       // // -----------------------------------------------------------------------
+//       // // NETWORK
+//       // // -----------------------------------------------------------------------
+
+//      //  final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
+
+// // NEW START: Platform-specific device information
+
+// String batteryInfo = '';
+// String networkInfo = '';
+
+// if (kIsWeb) {
+//   // Native device information may not be available.
+//   try {
+//     batteryInfo =
+//         await DeviceInfoUtil.instance.getBatteryInfo();
+//   } catch (e) {
+//     debugPrint('WEB BATTERY INFO ERROR: $e');
+//   }
+
+//   try {
+//     networkInfo =
+//         await DeviceInfoUtil.instance.getNetworkInfo();
+//   } catch (e) {
+//     debugPrint('WEB NETWORK INFO ERROR: $e');
+//   }
+// } else {
+//   // EXISTING ANDROID / IOS FUNCTIONALITY
+//   batteryInfo =
+//       await DeviceInfoUtil.instance.getBatteryInfo();
+
+//   networkInfo =
+//       await DeviceInfoUtil.instance.getNetworkInfo();
+// }
+
+// // NEW END
+
+
+  
+//       // -----------------------------------------------------------------------
+//       // LOCATION
+//       // -----------------------------------------------------------------------
+
+//       final position = await LocationUtil.instance.getCurrentLocation();
+
+//       String latitude = '';
+//       String longitude = '';
+//       String address = '';
+
+//       if (position != null) {
+//         latitude = position.latitude.toString();
+
+//         longitude = position.longitude.toString();
+
+//         address = await LocationUtil.instance.getAddress(
+//           position.latitude,
+//           position.longitude,
+//         );
+//       }
+
+//       if (!mounted) {
+//         return;
+//       }
+
+//       // -----------------------------------------------------------------------
+//       // API EVENT
+//       // -----------------------------------------------------------------------
+
+//       context.read<QuickAcessBloc>().add(
+//         PunchInOutDetailsAddEvent(
+//           userId: userId,
+
+//           inOutStatus: '2',
+
+//           differenceByAndroid: '0.0',
+
+//           locationHistoryString: '',
+
+//           batteryInfo: batteryInfo,
+
+//           networkInfo: networkInfo,
+
+//           latitude: latitude,
+
+//           longitude: longitude,
+
+//           networkLatitude: latitude,
+
+//           networkLongitude: longitude,
+
+//           gpsLatitude: latitude,
+
+//           gpsLongitude: longitude,
+
+//           geoAddress: address,
+
+//           pinRemark: remarkController.text.trim(),
+
+//           startingClosingKmAmount: closingKmController.text.trim(),
+
+//           vehicleTypeId: '',
+
+//           route: '',
+
+//           activityId: '26',
+
+//           isForceOutPunch: true,
+
+//           date: apiDate,
+
+//           newTime: newTimeController.text.trim(),
+//         ),
+//       );
+//     } catch (e) {
+//       if (!mounted) {
+//         return;
+//       }
+
+//       setState(() {
+//         isLoading = false;
+//         _submissionSent = false;
+//       });
+
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(
+//           content: Text('Something went wrong: $e', style: AppTextStyles.body),
+//         ),
+//       );
+//     }
+//   }
+
+
+
+
+   
+// ===========================================================================
+// SUBMIT - MOBILE AND WEB COMPATIBLE
+// ===========================================================================
+
+
+// ===========================================================================
+// SUBMIT - MOBILE AND WEB COMPATIBLE
+// ===========================================================================
+
+Future<void> _submitPunch() async {
+  @override
+  void dispose() {
+    dateController.dispose();
+    lastTimeController.dispose();
+    newTimeController.dispose();
+    openingKmController.dispose();
+    closingKmController.dispose();
+    remarkController.dispose();
+
+    // For speech to text .
+    _disposed = true;
+    _voiceSession++;
+    // Cancel silence timer.
+    _silenceTimer?.cancel();
+    // Stop microphone.
+    _speech.cancel();
+
+    super.dispose();
+  }
+
+  // -------------------------------------------------------------------------
+  // PREVENT DUPLICATE SUBMISSION
+  // -------------------------------------------------------------------------
+
+  if (isLoading || _submittedSuccessfully || _voiceActive) {
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // FORM VALIDATION
+  // -------------------------------------------------------------------------
+
+  if (_formKey.currentState?.validate() != true) {
+    return;
+  }
+
+  // =======================================================================
+  // UPDATED START: CLOSING KM VALIDATION
+  // =======================================================================
+
+  final vehicleState = context.read<QuickAcessBloc>().state;
+
+  final bool showKmFields = _showKmFields(vehicleState);
+
+  debugPrint('SHOW KM FIELDS: $showKmFields');
+
+  final kmError = showKmFields
+      ? _validateKm(
+          closingKmController.text,
+          'Closing KM',
+        )
+      : null;
+
+  if (kmError != null) {
     setState(() {
-      isLoading = true;
-      _submissionSent = true;
+      closingKmError = kmError;
     });
 
-    // -------------------------------------------------------------------------
-    // DISPLAY DATE -> API DATE
-    // -------------------------------------------------------------------------
+    return;
+  }
+
+  // =======================================================================
+  // UPDATED END: CLOSING KM VALIDATION
+  // =======================================================================
+
+  setState(() {
+    isLoading = true;
+    _submissionSent = false;
+    closingKmError = null;
+  });
+
+  String currentStep = 'USER INFORMATION';
+
+  debugPrint('======================================');
+  debugPrint('LAST FORCE OUT STARTED');
+  debugPrint('IS WEB: $kIsWeb');
+  debugPrint('======================================');
+
+  try {
+
+    // -----------------------------------------------------------------------
+    // STEP 1: USER INFORMATION
+    // -----------------------------------------------------------------------
+
+    currentStep = 'USER INFORMATION';
+
+    debugPrint('STEP 1: GET USER INFORMATION');
+
+    final userData =
+        await SecureStorage.instance.getUserData();
+
+    if (!mounted) return;
+
+    final userId = int.tryParse(
+      userData?['user_id']?.toString() ?? '',
+    );
+
+    if (userId == null || userId <= 0) {
+      throw Exception('User information not found');
+    }
+
+    debugPrint('USER INFORMATION RECEIVED');
+
+    // -----------------------------------------------------------------------
+    // STEP 2: DISPLAY DATE -> API DATE
+    // -----------------------------------------------------------------------
+
+    currentStep = 'DATE CONVERSION';
 
     String apiDate = '';
 
@@ -376,42 +788,167 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
         'dd-MM-yyyy',
       ).parseStrict(dateController.text.trim());
 
-      apiDate = DateFormat('yyyy-MM-dd').format(displayDate);
+      apiDate = DateFormat(
+        'yyyy-MM-dd',
+      ).format(displayDate);
+
     } catch (e) {
       apiDate = dateController.text.trim();
     }
 
-    debugPrint('DISPLAY DATE : ${dateController.text}');
+    debugPrint('DISPLAY DATE: ${dateController.text}');
+    debugPrint('API DATE: $apiDate');
 
-    debugPrint('API DATE     : $apiDate');
+    // =======================================================================
+    // PLATFORM-SPECIFIC DEVICE INFORMATION
+    // =======================================================================
 
-    try {
-      // -----------------------------------------------------------------------
-      // BATTERY
-      // -----------------------------------------------------------------------
+    String batteryInfo = '';
+    String networkInfo = '';
 
-      final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
+    if (kIsWeb) {
 
-      // -----------------------------------------------------------------------
-      // NETWORK
-      // -----------------------------------------------------------------------
+      // ---------------------------------------------------------------------
+      // STEP 3: WEB BATTERY INFORMATION
+      // ---------------------------------------------------------------------
 
-      final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
+      currentStep = 'WEB BATTERY INFORMATION';
 
-      // -----------------------------------------------------------------------
-      // LOCATION
-      // -----------------------------------------------------------------------
+      debugPrint('STEP 3: GET WEB BATTERY INFO');
 
-      final position = await LocationUtil.instance.getCurrentLocation();
+      try {
 
-      String latitude = '';
-      String longitude = '';
-      String address = '';
+        batteryInfo = await DeviceInfoUtil.instance
+            .getBatteryInfo()
+            .timeout(
+              const Duration(seconds: 10),
+            );
 
-      if (position != null) {
-        latitude = position.latitude.toString();
+      } catch (e, stackTrace) {
 
-        longitude = position.longitude.toString();
+        debugPrint('WEB BATTERY INFO ERROR: $e');
+        debugPrint('BATTERY STACK TRACE: $stackTrace');
+
+        batteryInfo = '';
+      }
+
+      if (!mounted) return;
+
+      // ---------------------------------------------------------------------
+      // STEP 4: WEB NETWORK INFORMATION
+      // ---------------------------------------------------------------------
+
+      currentStep = 'WEB NETWORK INFORMATION';
+
+      debugPrint('STEP 4: GET WEB NETWORK INFO');
+
+      try {
+
+        networkInfo = await DeviceInfoUtil.instance
+            .getNetworkInfo()
+            .timeout(
+              const Duration(seconds: 10),
+            );
+
+      } catch (e, stackTrace) {
+
+        debugPrint('WEB NETWORK INFO ERROR: $e');
+        debugPrint('NETWORK STACK TRACE: $stackTrace');
+
+        networkInfo = '';
+      }
+
+    } else {
+
+      // ---------------------------------------------------------------------
+      // EXISTING MOBILE BATTERY INFORMATION
+      // ---------------------------------------------------------------------
+
+      currentStep = 'MOBILE BATTERY INFORMATION';
+
+      debugPrint('STEP 3: GET MOBILE BATTERY INFO');
+
+      batteryInfo =
+          await DeviceInfoUtil.instance.getBatteryInfo();
+
+      if (!mounted) return;
+
+      // ---------------------------------------------------------------------
+      // EXISTING MOBILE NETWORK INFORMATION
+      // ---------------------------------------------------------------------
+
+      currentStep = 'MOBILE NETWORK INFORMATION';
+
+      debugPrint('STEP 4: GET MOBILE NETWORK INFO');
+
+      networkInfo =
+          await DeviceInfoUtil.instance.getNetworkInfo();
+    }
+
+    if (!mounted) return;
+
+    // =======================================================================
+    // STEP 5: WEB AND MOBILE LOCATION
+    // =======================================================================
+
+    currentStep = 'CURRENT LOCATION';
+
+    debugPrint('STEP 5: GET CURRENT LOCATION');
+
+    String latitude = '';
+    String longitude = '';
+    String address = '';
+
+    final position = kIsWeb
+        ? await LocationUtil.instance
+            .getCurrentLocation()
+            .timeout(
+              const Duration(seconds: 45),
+            )
+        : await LocationUtil.instance.getCurrentLocation();
+
+    if (!mounted) return;
+
+    if (position != null) {
+
+      latitude = position.latitude.toString();
+
+      longitude = position.longitude.toString();
+
+      debugPrint('LOCATION RECEIVED SUCCESSFULLY');
+
+      // ---------------------------------------------------------------------
+      // STEP 6: GET GEOGRAPHICAL ADDRESS
+      // ---------------------------------------------------------------------
+
+      currentStep = 'GEO ADDRESS';
+
+      debugPrint('STEP 6: GET GEO ADDRESS');
+
+      if (kIsWeb) {
+
+        try {
+
+          address = await LocationUtil.instance
+              .getAddress(
+                position.latitude,
+                position.longitude,
+              )
+              .timeout(
+                const Duration(seconds: 15),
+              );
+
+        } catch (e, stackTrace) {
+
+          debugPrint('WEB GEO ADDRESS ERROR: $e');
+          debugPrint('ADDRESS STACK TRACE: $stackTrace');
+
+          address = '';
+        }
+
+      } else {
+
+        // EXISTING MOBILE FUNCTIONALITY
 
         address = await LocationUtil.instance.getAddress(
           position.latitude,
@@ -419,76 +956,145 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
         );
       }
 
-      if (!mounted) {
-        return;
+    } else {
+
+      debugPrint('LOCATION NOT AVAILABLE');
+
+      if (kIsWeb) {
+
+        throw Exception(
+          'Unable to get Web location. '
+          'Please allow browser location permission '
+          'and use HTTPS or localhost.',
+        );
+
+      } else {
+
+        // Preserve existing mobile null-location behavior.
+
+        debugPrint('MOBILE LOCATION NOT AVAILABLE');
       }
-
-      // -----------------------------------------------------------------------
-      // API EVENT
-      // -----------------------------------------------------------------------
-
-      context.read<QuickAcessBloc>().add(
-        PunchInOutDetailsAddEvent(
-          userId: userId,
-
-          inOutStatus: '2',
-
-          differenceByAndroid: '0.0',
-
-          locationHistoryString: '',
-
-          batteryInfo: batteryInfo,
-
-          networkInfo: networkInfo,
-
-          latitude: latitude,
-
-          longitude: longitude,
-
-          networkLatitude: latitude,
-
-          networkLongitude: longitude,
-
-          gpsLatitude: latitude,
-
-          gpsLongitude: longitude,
-
-          geoAddress: address,
-
-          pinRemark: remarkController.text.trim(),
-
-          startingClosingKmAmount: closingKmController.text.trim(),
-
-          vehicleTypeId: '',
-
-          route: '',
-
-          activityId: '26',
-
-          isForceOutPunch: true,
-
-          date: apiDate,
-
-          newTime: newTimeController.text.trim(),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-        _submissionSent = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Something went wrong: $e', style: AppTextStyles.body),
-        ),
-      );
     }
+
+    if (!mounted) return;
+
+    // =======================================================================
+    // STEP 7: API EVENT SUBMISSION
+    // =======================================================================
+
+    currentStep = 'API EVENT SUBMISSION';
+
+    debugPrint('STEP 7: SUBMIT LAST FORCE OUT API');
+
+    debugPrint('======================================');
+    debugPrint('IS WEB: $kIsWeb');
+    debugPrint('SHOW KM FIELDS: $showKmFields');
+    debugPrint('OPENING KM: ${openingKmController.text}');
+    debugPrint('CLOSING KM: ${closingKmController.text}');
+    debugPrint('BATTERY AVAILABLE: ${batteryInfo.isNotEmpty}');
+    debugPrint('NETWORK AVAILABLE: ${networkInfo.isNotEmpty}');
+    debugPrint('LOCATION AVAILABLE: ${latitude.isNotEmpty}');
+    debugPrint('ADDRESS AVAILABLE: ${address.isNotEmpty}');
+    debugPrint('API DATE: $apiDate');
+    debugPrint('NEW TIME: ${newTimeController.text}');
+    debugPrint('======================================');
+
+    // Mark submission only before dispatching the API event.
+
+    setState(() {
+      _submissionSent = true;
+    });
+
+    // =======================================================================
+    // EXISTING API EVENT - PARAMETERS RETAINED
+    // =======================================================================
+
+    context.read<QuickAcessBloc>().add(
+      PunchInOutDetailsAddEvent(
+
+        userId: userId,
+
+        inOutStatus: '2',
+
+        differenceByAndroid: '0.0',
+
+        locationHistoryString: '',
+
+        batteryInfo: batteryInfo,
+
+        networkInfo: networkInfo,
+
+        latitude: latitude,
+
+        longitude: longitude,
+
+        networkLatitude: latitude,
+
+        networkLongitude: longitude,
+
+        gpsLatitude: latitude,
+
+        gpsLongitude: longitude,
+
+        geoAddress: address,
+
+        pinRemark: remarkController.text.trim(),
+
+        startingClosingKmAmount:
+            closingKmController.text.trim(),
+
+        vehicleTypeId: '',
+
+        route: '',
+
+        activityId: '26',
+
+        isForceOutPunch: true,
+
+        date: apiDate,
+
+        newTime: newTimeController.text.trim(),
+      ),
+    );
+
+    debugPrint('LAST FORCE OUT EVENT DISPATCHED');
+
+    // Existing BlocConsumer listener will handle
+    // API success or failure and stop loading.
+
+  // =======================================================================
+  // COMPLETE ERROR HANDLING
+  // =======================================================================
+
+  } catch (e, stackTrace) {
+
+    debugPrint('======================================');
+    debugPrint('LAST FORCE OUT ERROR');
+    debugPrint('FAILED STEP: $currentStep');
+    debugPrint('IS WEB: $kIsWeb');
+    debugPrint('ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
+    debugPrint('======================================');
+
+    if (!mounted) return;
+
+    setState(() {
+      isLoading = false;
+      _submissionSent = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Something went wrong: $e',
+          style: AppTextStyles.body,
+        ),
+      ),
+    );
   }
+}
+
+
 
   // ===========================================================================
   // DISPOSE
@@ -511,9 +1117,10 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
   //   super.dispose();
   // }
 
-  @override
-  void dispose() {
-    dateController.dispose();
+
+    @override
+    void dispose() {
+     dateController.dispose();
     lastTimeController.dispose();
     newTimeController.dispose();
     openingKmController.dispose();
@@ -521,15 +1128,17 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
     remarkController.dispose();
 
     // For speech to text .
-    _disposed = true;
-    _voiceSession++;
-    // Cancel silence timer.
-    _silenceTimer?.cancel();
-    // Stop microphone.
-    _speech.cancel();
+        _disposed = true;
+      _voiceSession++;
+      // Cancel silence timer.
+      _silenceTimer?.cancel();
+      // Stop microphone.
+      _speech.cancel();
 
-    super.dispose();
-  }
+        super.dispose();
+      }
+
+
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -551,6 +1160,90 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
     );
   }
 
+  
+  // =====================================================
+// INITIALIZE SPEECH RECOGNITION
+// =====================================================
+
+Future<bool> _initializeSpeech() async {
+  if (_speechEnabled) return true;
+
+  try {
+    _speechEnabled = await _speech.initialize(
+      debugLogging: true,
+
+      options: [
+        stt.SpeechToText.androidNoBluetooth,
+      ],
+
+     
+      onStatus: (status) {
+        debugPrint('SPEECH STATUS: $status');
+
+        if (!mounted || _disposed) return;
+
+        if (status == 'listening') {
+          setState(() {
+            _isListening = true;
+          });
+        } else if (status == 'done' ||
+            status == 'notListening') {
+
+          _silenceTimer?.cancel();
+
+          setState(() {
+            _isListening = false;
+          });
+
+          debugPrint('LISTENING COMPLETED');
+        }
+      },
+
+
+  
+
+onError: (error) {
+  _silenceTimer?.cancel();
+
+  debugPrint(
+    'SPEECH ERROR: ${error.errorMsg}',
+  );
+
+  if (!mounted || _disposed) return;
+
+  setState(() {
+    _isListening = false;
+    _hasSpoken = false;
+  });
+
+  // Keep your existing switch error handling.
+
+        switch (error.errorMsg) {
+          case 'error_no_match':
+            _showMessage(
+              'No speech recognized. Please try again.',
+            );
+            break;
+
+          case 'error_speech_timeout':
+            _showMessage(
+              'No voice detected. Please try again.',
+            );
+            break;
+
+          case 'error_permission':
+          case 'error_insufficient_permissions':
+            _showMessage(
+              'Please allow microphone permission.',
+            );
+            break;
+
+          case 'error_network':
+          case 'error_network_timeout':
+            _showMessage(
+              'Please check your internet connection.',
+            );
+            break;
   // =====================================================
   // INITIALIZE SPEECH RECOGNITION
   // =====================================================
@@ -1855,713 +2548,726 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
 
-      children: [
-        SizedBox(height: 4.h),
+          case 'error_language_not_supported':
+          case 'error_language_unavailable':
+            _showMessage(
+              'Selected language is not available.',
+            );
+            break;
 
-        CustomTextFormField(
-          controller: controller,
-          hintText: hintText,
-          labelText: hintText,
-          prefixIcon: Icons.speed_rounded,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          enabled: enabled,
-          validator: enabled ? validator : null,
-          onChanged: onChanged,
-        ),
-      ],
+          default:
+            _showMessage(
+              'Voice recognition error: ${error.errorMsg}',
+            );
+        }
+      },
     );
+
+    if (!mounted || _disposed) return false;
+
+    if (!_speechEnabled) {
+      _showMessage(
+        'Speech recognition is unavailable. '
+        'Please check microphone permission.',
+      );
+    }
+
+    return _speechEnabled;
+  } catch (e) {
+    debugPrint('SPEECH INITIALIZE ERROR: $e');
+
+    if (mounted && !_disposed) {
+      _showMessage(
+        'Unable to initialize voice recognition.',
+      );
+    }
+
+    return false;
+  }
+}
+
+// =====================================================
+// GET SUPPORTED LANGUAGE
+// =====================================================
+
+
+Future<String> _getSpeechLocale() async {
+  final requestedLocale =
+      _selectedLanguage.replaceAll('_', '-');
+
+  try {
+    final locales = await _speech.locales();
+
+    debugPrint('====== AVAILABLE LANGUAGES ======');
+
+    for (final locale in locales) {
+      debugPrint('${locale.name}: ${locale.localeId}');
+    }
+
+    debugPrint('=================================');
+
+    // Check if selected language is available.
+    for (final locale in locales) {
+      final availableLocale =
+          locale.localeId.replaceAll('_', '-');
+
+      if (availableLocale.toLowerCase() ==
+          requestedLocale.toLowerCase()) {
+        debugPrint('MATCHED LOCALE: ${locale.localeId}');
+
+        return locale.localeId;
+      }
+    }
+  } catch (e) {
+    debugPrint('LOCALE FETCH ERROR: $e');
   }
 
-  // ===========================================================================
-  // ERROR MESSAGE
-  // ===========================================================================
+  // Attempt selected language directly.
+  debugPrint('FALLBACK LOCALE: $requestedLocale');
 
-  Widget _errorMessage(String message) {
-    return Container(
-      width: double.infinity,
+  return requestedLocale;
+}
 
-      padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 6.h),
+// =====================================================
+// START LISTENING
+// =====================================================
 
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          context.appError.withValues(alpha: 0.08),
-          context.appCard,
-        ),
+Future<void> _startListening() async {
+ // if (_voiceActive || _disposed) return;
 
-        borderRadius: BorderRadius.circular(8.r),
+ if (_voiceActive ||
+    _disposed ||
+    !mounted ||
+    isLoading) {
+  return;
+}
 
-        border: Border.all(color: context.appError.withValues(alpha: 0.25)),
-      ),
-
-      child: Row(
-        children: [
-          Icon(
-            Icons.error_outline_rounded,
-            color: context.appError,
-            size: 14.sp,
-          ),
-
-          SizedBox(width: 5.w),
-
-          Expanded(
-            child: Text(
-              message,
-              style: AppTextStyles.helperText.copyWith(color: context.appError),
-            ),
-          ),
-        ],
-      ),
-    );
+  if (remarkController.text.characters.length >=
+      _descriptionLimit) {
+    _showMessage('Maximum 1000 characters allowed.');
+    return;
   }
 
-  // ===========================================================================
-  // WARNING
-  // ===========================================================================
+  FocusScope.of(context).unfocus();
 
-  Widget _warningCard() {
-    return Container(
-      width: double.infinity,
+  // Reset previous silence detection.
+  _silenceTimer?.cancel();
 
-      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
+  _hasSpoken = false;
+  _isStoppingSpeech = false;
+  _lastRecognizedWords = '';
 
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          context.appWarning.withValues(alpha: 0.08),
-          context.appCard,
-        ),
+  setState(() {
+    _speechBusy = true;
+  });
 
-        borderRadius: BorderRadius.circular(11.r),
+  final session = ++_voiceSession;
 
-        border: Border.all(color: context.appWarning.withValues(alpha: 0.25)),
+  try {
+    final available = await _initializeSpeech();
+
+    if (!mounted || _disposed || !available) {
+      return;
+    }
+
+    final localeId = await _getSpeechLocale();
+
+    if (!mounted || _disposed) return;
+
+    _previousDescription =
+        remarkController.text.trim();
+
+    debugPrint('SELECTED LANGUAGE: $localeId');
+
+    setState(() {
+      _isListening = true;
+    });
+
+    await _speech.listen(
+      listenOptions: stt.SpeechListenOptions(
+        localeId: localeId,
+        listenFor: const Duration(seconds: 60),
+        pauseFor: const Duration(seconds: 2),
+        partialResults: true,
+        cancelOnError: true,
+        onDevice: false,
+        listenMode: stt.ListenMode.dictation,
       ),
 
-      child: Row(
+      // ==========================================
+      // DETECT MICROPHONE SOUND LEVEL
+      // ==========================================
+
+      onSoundLevelChange: (level) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession ||
+            _isStoppingSpeech) {
+          return;
+        }
+
+        debugPrint('SOUND LEVEL: $level');
+
+        // Detect speaking activity.
+        if (level > _speechThreshold) {
+          _hasSpoken = true;
+
+          // Restart timer while user is speaking.
+          _restartSilenceTimer(session);
+        }
+      },
+
+      // ==========================================
+      // SPEECH RECOGNITION RESULT
+      // ==========================================
+
+      onResult: (result) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession) {
+          return;
+        }
+
+        final recognizedWords =
+            result.recognizedWords.trim();
+
+        if (recognizedWords.isEmpty) return;
+
+        _hasSpoken = true;
+
+        // Restart timer only for changed speech results.
+        if (_lastRecognizedWords != recognizedWords) {
+          _lastRecognizedWords = recognizedWords;
+
+          _restartSilenceTimer(session);
+        }
+
+        String updatedText =
+            _previousDescription.isEmpty
+                ? recognizedWords
+                : '$_previousDescription $recognizedWords';
+
+        // Maintain maximum 1000 characters.
+        if (updatedText.characters.length >
+            _descriptionLimit) {
+          updatedText = updatedText.characters
+              .take(_descriptionLimit)
+              .toString();
+        }
+
+        // Update Description field.
+        remarkController.value = TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(
+            offset: updatedText.length,
+          ),
+        );
+
+        debugPrint('SPEECH RESULT RECEIVED');
+
+        // Stop when maximum character limit is reached.
+        if (updatedText.characters.length >=
+            _descriptionLimit) {
+          _stopListening();
+          return;
+        }
+
+        // Stop if final result is received.
+        if (result.finalResult) {
+          _silenceTimer?.cancel();
+
+          debugPrint('FINAL RESULT RECEIVED');
+
+          if (_speech.isListening) {
+            _stopListening();
+          } else if (mounted && !_disposed) {
+            setState(() {
+              _isListening = false;
+            });
+          }
+        }
+      },
+    );
+
+    if (!mounted || _disposed) return;
+
+    setState(() {
+      _isListening = _speech.isListening;
+    });
+  } catch (e) {
+    _silenceTimer?.cancel();
+
+    debugPrint('START LISTENING ERROR: $e');
+
+    if (!mounted || _disposed) return;
+
+    setState(() {
+      _isListening = false;
+    });
+
+    _showMessage(
+      'Unable to start voice recognition.',
+    );
+  } finally {
+    if (mounted && !_disposed) {
+      setState(() {
+        _speechBusy = false;
+      });
+    }
+  }
+}
+
+// =====================================================
+// AUTOMATIC SILENCE DETECTION
+// =====================================================
+
+void _restartSilenceTimer(int session) {
+  _silenceTimer?.cancel();
+
+  if (!_hasSpoken || _isStoppingSpeech) return;
+
+  _silenceTimer = Timer(_silenceDuration, () async {
+    if (!mounted ||
+        _disposed ||
+        session != _voiceSession ||
+        _isStoppingSpeech) {
+      return;
+    }
+
+    if (_isListening || _speech.isListening) {
+      debugPrint('SILENCE DETECTED - AUTO STOP');
+
+      await _stopListening();
+    }
+  });
+}
+
+// =====================================================
+// STOP LISTENING
+// =====================================================
+
+Future<void> _stopListening() async {
+  if (_disposed ||
+      !mounted ||
+      _isStoppingSpeech) {
+    return;
+  }
+
+  _isStoppingSpeech = true;
+
+  // Cancel automatic silence timer.
+  _silenceTimer?.cancel();
+
+  debugPrint('STOPPING VOICE RECOGNITION');
+
+  setState(() {
+    _speechBusy = true;
+  });
+
+  try {
+    if (_speech.isListening) {
+      await _speech.stop();
+    }
+  } catch (e) {
+    debugPrint('STOP LISTENING ERROR: $e');
+
+    try {
+      await _speech.cancel();
+    } catch (e) {
+      debugPrint('CANCEL SPEECH ERROR: $e');
+    }
+  } finally {
+    _hasSpoken = false;
+    _isStoppingSpeech = false;
+
+    if (mounted && !_disposed) {
+      setState(() {
+        _isListening = false;
+        _speechBusy = false;
+      });
+    }
+
+    debugPrint('VOICE RECOGNITION STOPPED');
+  }
+}
+
+void _changeLanguage(String language) {
+  if (_voiceActive || _disposed) return;
+
+  if (_selectedLanguage == language) return;
+
+  _silenceTimer?.cancel();
+
+  setState(() {
+    _selectedLanguage = language;
+
+    _voiceSession++;
+
+    remarkController.clear();
+
+    _previousDescription = '';
+    _lastRecognizedWords = '';
+    _hasSpoken = false;
+  });
+
+  debugPrint('VOICE LANGUAGE CHANGED: $_selectedLanguage');
+}
+
+
+// ============================================================
+// REMARK WITH SPEECH TO TEXT
+// ============================================================
+
+Widget _buildRemarkCard() {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+
+    children: [
+      // ======================================================
+      // REMARK HEADER WITH LANGUAGE DROPDOWN
+      // ======================================================
+
+      Row(
         crossAxisAlignment: CrossAxisAlignment.center,
 
         children: [
-          Container(
-            width: 28.w,
-            height: 28.w,
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                context.appWarning.withValues(alpha: 0.15),
-                context.appCard,
-              ),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child: Icon(
-              Icons.info_outline_rounded,
-              color: context.appWarning,
-              size: 16.sp,
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  Icons.notes_rounded,
+
+                  size: 19.sp,
+
+                  color: context.appPrimary,
+                ),
+
+                SizedBox(width: 7.w),
+
+                Expanded(
+                  child: Text(
+                    'Remark',
+
+                    style: AppTextStyles.inputLabel.copyWith(
+                      color: context.appOnCard,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
           SizedBox(width: 8.w),
 
-          Expanded(
-            child: Text(
-              'Punch out time cannot be earlier than your last activity time.',
-              style: AppTextStyles.caption.copyWith(
-                color: context.appOnCard,
-                height: 1.3,
+          // ==================================================
+          // LANGUAGE DROPDOWN
+          // ==================================================
+
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 10.w,
+              vertical: 2.h,
+            ),
+
+            decoration: BoxDecoration(
+              color: context.appPrimary.withValues(
+                alpha: 0.06,
+              ),
+
+              borderRadius: BorderRadius.circular(10.r),
+
+              border: Border.all(
+                color: context.appPrimary.withValues(
+                  alpha: 0.25,
+                ),
+              ),
+            ),
+
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedLanguage,
+
+                isDense: true,
+
+                dropdownColor: context.appCard,
+
+                borderRadius: BorderRadius.circular(12.r),
+
+                icon: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+
+                  size: 18.sp,
+
+                  color: context.appPrimary,
+                ),
+
+                style: TextStyle(
+                  fontSize: 12.sp,
+
+                  fontWeight: FontWeight.w600,
+
+                  color: context.appOnCard,
+                ),
+
+                items: _languages.entries.map((entry) {
+                  return DropdownMenuItem<String>(
+                    value: entry.key,
+
+                    child: Text(entry.value),
+                  );
+                }).toList(),
+
+                onChanged: _voiceActive || isLoading
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          _changeLanguage(value);
+                        }
+                      },
               ),
             ),
           ),
         ],
       ),
-    );
-  }
 
-  // ===========================================================================
-  // BOTTOM SUBMIT
-  // ===========================================================================
+      SizedBox(height: 10.h),
 
-  Widget _bottomSubmitSection() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(14.w, 7.h, 14.w, 8.h),
+      // ======================================================
+      // REMARK TEXT FIELD
+      // ======================================================
 
-      decoration: BoxDecoration(
-        color: context.appCard,
+      TextField(
+        controller: remarkController,
 
-        border: Border(top: BorderSide(color: context.appBorder)),
+        minLines: 3,
 
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
+        maxLines: 5,
+
+        maxLength: _descriptionLimit,
+
+        readOnly: _voiceActive || isLoading,
+
+        keyboardType: TextInputType.multiline,
+
+        textCapitalization: TextCapitalization.sentences,
+
+        textAlignVertical: TextAlignVertical.top,
+
+        style: AppTextStyles.input.copyWith(
+          color: context.appOnCard,
+        ),
+
+        decoration: InputDecoration(
+          hintText: 'Enter Remark',
+
+          hintStyle: AppTextStyles.inputHint.copyWith(
+            color: context.appSubText,
           ),
-        ],
-      ),
 
-      child: SafeArea(
-        top: false,
+          filled: true,
 
-        child: SizedBox(
-          width: double.infinity,
-          height: 48.h,
+          fillColor: context.appInputBackground,
 
-          child: ElevatedButton(
-            onPressed: isLoading || _submittedSuccessfully
-                ? null
-                : _submitPunch,
+          // ==================================================
+          // REMARK PREFIX ICON
+          // ==================================================
 
-            style: ElevatedButton.styleFrom(
-              elevation: 0,
+          prefixIcon: Padding(
+            padding: EdgeInsets.only(bottom: 35.h),
 
-              backgroundColor: context.appPrimary,
+            child: Icon(
+              Icons.edit_note_rounded,
 
-              disabledBackgroundColor: context.appPrimary.withValues(
-                alpha: 0.60,
-              ),
+              size: 21.sp,
 
-              foregroundColor: context.appOnPrimary,
-
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14.r),
-              ),
-
-              padding: EdgeInsets.zero,
+              color: context.appPrimary,
             ),
+          ),
 
-            child: isLoading
-                ? SizedBox(
-                    width: 20.w,
-                    height: 20.w,
+          contentPadding: EdgeInsets.all(13.w),
 
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        context.appOnPrimary,
-                      ),
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(13.r),
 
-                    children: [
-                      Icon(Icons.fingerprint_rounded, size: 18.sp),
+            borderSide: BorderSide(
+              color: context.appBorder,
+            ),
+          ),
 
-                      // Container(
-                      //   width: 28.w,
-                      //   height: 28.w,
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(13.r),
 
-                      //   decoration:
-                      //       BoxDecoration(
-                      //     color: context.appOnPrimary
-                      //         .withValues(alpha: 0.15),
-                      //     borderRadius:
-                      //         BorderRadius.circular(
-                      //       8.r,
-                      //     ),
-                      //   ),
+            borderSide: BorderSide(
+              color: _isListening
+                  ? context.appPrimary
+                  : context.appBorder,
+            ),
+          ),
 
-                      //   child: Icon(
-                      //     Icons
-                      //         .schedule_send_rounded,
-                      //     color: context.appOnPrimary,
-                      //     size: 16.sp,
-                      //   ),
-                      // ),
-                      SizedBox(width: 8.w),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(13.r),
 
-                      Text(
-                        'LAST FORCE OUT',
-                        style: AppTextStyles.buttonSmall.copyWith(
-                          letterSpacing: 0.3,
-                        ),
-                      ),
+            borderSide: BorderSide(
+              color: context.appPrimary,
 
-                      // SizedBox(
-                      //   width: 7.w,
-                      // ),
+              width: 1.2,
+            ),
+          ),
 
-                      // Icon(
-                      //   Icons
-                      //       .arrow_forward_rounded,
-                      //   size: 17.sp,
-                      // ),
-                    ],
+          // ==================================================
+          // MICROPHONE BUTTON - AUTOMATIC STOP
+          // ==================================================
+
+          suffixIcon: Padding(
+            padding: EdgeInsets.all(7.w),
+
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(
+                    milliseconds: 250,
                   ),
+
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+
+                    color: _isListening
+                        ? Colors.red.withValues(
+                            alpha: 0.12,
+                          )
+                        : context.appPrimary.withValues(
+                            alpha: 0.10,
+                          ),
+
+                    boxShadow: _isListening
+                        ? [
+                            BoxShadow(
+                              color: Colors.red.withValues(
+                                alpha: 0.25,
+                              ),
+
+                              blurRadius: 10,
+
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : [],
+                  ),
+
+                  child: IconButton(
+                    tooltip: _isListening
+                        ? 'Listening...'
+                        : 'Start voice typing',
+
+                    // Start recognition only.
+                    // No manual stop button.
+
+                    onPressed: _voiceActive || isLoading
+                        ? null
+                        : _startListening,
+
+                    icon: _speechBusy
+                        ? SizedBox(
+                            width: 20.w,
+
+                            height: 20.w,
+
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+
+                              color: context.appPrimary,
+                            ),
+                          )
+                        : Icon(
+                            Icons.mic_rounded,
+
+                            color: _isListening
+                                ? Colors.red
+                                : context.appPrimary,
+
+                            size: 23.sp,
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    );
-  }
 
-  // ===========================================================================
-  // NEW TIME VALIDATION
-  // ===========================================================================
+      // ======================================================
+      // LISTENING STATUS - AUTOMATIC STOP
+      // ======================================================
 
-  String? _validateNewTime(String? value) {
-    final newTime = _parseTime(value);
+      if (_isListening)
+        Container(
+          width: double.infinity,
 
-    final lastTime = _parseTime(lastTimeController.text);
+          margin: EdgeInsets.only(bottom: 5.h),
 
-    debugPrint('================================');
+          padding: EdgeInsets.symmetric(
+            horizontal: 12.w,
+            vertical: 10.h,
+          ),
 
-    debugPrint('LAST TIME RAW  : "${lastTimeController.text}"');
+          decoration: BoxDecoration(
+            color: Colors.red.withValues(
+              alpha: 0.06,
+            ),
 
-    debugPrint('NEW TIME RAW   : "${value ?? ''}"');
+            borderRadius: BorderRadius.circular(10.r),
 
-    debugPrint('LAST TIME PARSED: $lastTime');
+            border: Border.all(
+              color: Colors.red.withValues(
+                alpha: 0.20,
+              ),
+            ),
+          ),
 
-    debugPrint('NEW TIME PARSED : $newTime');
+          child: Row(
+            children: [
+              SizedBox(
+                width: 15.w,
 
-    debugPrint('================================');
+                height: 15.w,
 
-    if (newTime == null) {
-      return 'Please select a valid time';
-    }
+                child: const CircularProgressIndicator(
+                  color: Colors.red,
 
-    if (lastTime == null) {
-      return 'Last time is not available';
-    }
+                  strokeWidth: 2,
+                ),
+              ),
 
-    final lastMinutes = lastTime.hour * 60 + lastTime.minute;
+              SizedBox(width: 9.w),
 
-    final newMinutes = newTime.hour * 60 + newTime.minute;
+              Expanded(
+                child: Text(
+                  _selectedLanguage == 'mr_IN'
+                      ? 'ऐकत आहे... कृपया बोला'
+                      : _selectedLanguage == 'hi_IN'
+                          ? 'सुन रहा है... कृपया बोलिए'
+                          : 'Listening... Please speak',
 
-    if (newMinutes < lastMinutes) {
-      return 'Out-Punch time can not be less than last Activity time';
-    }
+                  style: TextStyle(
+                    color: Colors.red,
 
-    return null;
-  }
+                    fontSize: 12.sp,
 
-  // ===========================================================================
-  // PARSE TIME
-  // ===========================================================================
-
-  DateTime? _parseTime(String? value) {
-    if (value == null) {
-      return null;
-    }
-
-    final text = value.trim();
-
-    if (text.isEmpty) {
-      return null;
-    }
-
-    debugPrint('Parsing time: "$text"');
-
-    // -------------------------------------------------------------------------
-    // 12 HOUR WITH SECONDS
-    // -------------------------------------------------------------------------
-
-    try {
-      return DateFormat('hh:mm:ss a').parseStrict(text);
-    } catch (_) {}
-
-    // -------------------------------------------------------------------------
-    // 12 HOUR WITHOUT SECONDS
-    // -------------------------------------------------------------------------
-
-    try {
-      return DateFormat('hh:mm a').parseStrict(text);
-    } catch (_) {}
-
-    // -------------------------------------------------------------------------
-    // 24 HOUR WITH SECONDS
-    // -------------------------------------------------------------------------
-
-    try {
-      return DateFormat('HH:mm:ss').parseStrict(text);
-    } catch (_) {}
-
-    // -------------------------------------------------------------------------
-    // 24 HOUR WITHOUT SECONDS
-    // -------------------------------------------------------------------------
-
-    try {
-      return DateFormat('HH:mm').parseStrict(text);
-    } catch (_) {}
-
-    debugPrint('Unable to parse time: "$text"');
-
-    return null;
-  }
-
-  // ===========================================================================
-  // KM VALIDATION
-  // ===========================================================================
-
-  String? _validateKm(String? value, String fieldName) {
-    final text = value?.trim() ?? '';
-
-    if (text.isEmpty) {
-      return 'Please enter $fieldName';
-    }
-
-    final km = double.tryParse(text);
-
-    if (km == null) {
-      return 'Please enter a valid $fieldName';
-    }
-
-    final openingText = openingKmController.text.trim();
-
-    final openingKm = double.tryParse(openingText);
-
-    if (openingKm != null && km < openingKm) {
-      return 'Closing KM cannot be less than Opening KM';
-    }
-
-    return null;
-  }
-}
-
-
-
-
-/*
-import 'package:solufine/core/router/app_router.dart';
-import 'package:solufine/core/secure_storage/secure_storage.dart';
-import 'package:solufine/core/utility/appdialog.dart';
-import 'package:solufine/core/utility/device_info_util.dart';
-import 'package:solufine/core/utility/location_util.dart';
-import 'package:solufine/core/utility/widgets/custom_appbar.dart';
-import 'package:solufine/core/utility/widgets/custom_textformfield.dart';
-import 'package:solufine/features/home/doman/home_entity/punch_stat_entity.dart';
-import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_access_event.dart';
-import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_access_state.dart';
-import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
-
-import 'package:flutter/material.dart';
-import 'package:solufine/core/theme/app_dynamic_colors.dart';
-import 'package:solufine/core/theme/typography/app_text_styles.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil_plus/flutter_screenutil_plus.dart';
-import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-
-class LastForceOutScreen extends StatefulWidget {
-  final PunchStatEntity? punchStat;
-
-  const LastForceOutScreen(this.punchStat, {super.key});
-
-  @override
-  State<LastForceOutScreen> createState() => _LastForceOutScreenState();
-}
-
-class _LastForceOutScreenState extends State<LastForceOutScreen> {
-  // ===========================================================================
-  // FORM
-  // ===========================================================================
-
-  final _formKey = GlobalKey<FormState>();
-
-  // ===========================================================================
-  // CONTROLLERS
-  // ===========================================================================
-
-  final TextEditingController dateController = TextEditingController();
-
-  final TextEditingController lastTimeController = TextEditingController();
-
-  final TextEditingController newTimeController = TextEditingController();
-
-  final TextEditingController openingKmController = TextEditingController();
-
-  final TextEditingController closingKmController = TextEditingController();
-
-  final TextEditingController remarkController = TextEditingController();
-
-  // ===========================================================================
-  // STATE
-  // ===========================================================================
-
-  bool isLoading = false;
-
-  bool _submissionSent = false;
-  bool _submittedSuccessfully = false;
-
-  String? closingKmError;
-
-  // ===========================================================================
-  // INIT
-  // ===========================================================================
-
-  @override
-  void initState() {
-    super.initState();
-
-    dateController.text = _formatDate(widget.punchStat?.date.trim() ?? '');
-
-    lastTimeController.text = widget.punchStat?.time.trim() ?? '';
-
-    openingKmController.text = widget.punchStat?.startingKm.trim() ?? '';
-  }
-
-  // ===========================================================================
-  // DATE FORMAT
-  // ===========================================================================
-
-  String _formatDate(String value) {
-    if (value.trim().isEmpty) {
-      return '';
-    }
-
-    final date = DateTime.tryParse(value.trim());
-
-    if (date != null) {
-      return DateFormat('dd-MM-yyyy').format(date);
-    }
-
-    try {
-      final parsedDate = DateFormat('dd-MM-yyyy').parseStrict(value.trim());
-
-      return DateFormat('dd-MM-yyyy').format(parsedDate);
-    } catch (_) {
-      return value;
-    }
-  }
-
-  // ===========================================================================
-  // SELECT NEW TIME
-  // ===========================================================================
-
-  Future<void> _selectNewTime() async {
-    final lastTime = _parseTime(lastTimeController.text);
-
-    final initialTime = lastTime != null
-        ? TimeOfDay(hour: lastTime.hour, minute: lastTime.minute)
-        : TimeOfDay.now();
-
-    final selectedTime = await showTimePicker(
-      context: context,
-      initialTime: initialTime,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-        child: child!,
-      ),
-    );
-
-    if (!mounted || selectedTime == null) {
-      return;
-    }
-
-    final now = DateTime.now();
-
-    final selectedDateTime = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      selectedTime.hour,
-      selectedTime.minute,
-      0,
-    );
-
-    newTimeController.text = DateFormat('hh:mm a').format(selectedDateTime);
-
-    _formKey.currentState?.validate();
-
-    setState(() {});
-  }
-
-  // ===========================================================================
-  // SUBMIT
-  // ===========================================================================
-
-  Future<void> _submitPunch() async {
-    if (isLoading || _submittedSuccessfully) {
-      return;
-    }
-
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
-    // -------------------------------------------------------------------------
-    // MANUAL CLOSING KM VALIDATION
-    // -------------------------------------------------------------------------
-
-    final kmError = _validateKm(closingKmController.text, 'Closing KM');
-
-    if (kmError != null) {
-      setState(() {
-        closingKmError = kmError;
-      });
-
-      return;
-    }
-
-    // -------------------------------------------------------------------------
-    // USER
-    // -------------------------------------------------------------------------
-
-    final userData = await SecureStorage.instance.getUserData();
-
-    final userId = int.tryParse(userData?['user_id']?.toString() ?? '');
-
-    if (userId == null) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'User information not found',
-            style: AppTextStyles.body,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      );
+    ],
+  );
+}
 
-      return;
-    }
+// =====================================================
 
-    setState(() {
-      isLoading = true;
-      _submissionSent = true;
-    });
-
-    // -------------------------------------------------------------------------
-    // DISPLAY DATE -> API DATE
-    // -------------------------------------------------------------------------
-
-    String apiDate = '';
-
-    try {
-      final displayDate = DateFormat(
-        'dd-MM-yyyy',
-      ).parseStrict(dateController.text.trim());
-
-      apiDate = DateFormat('yyyy-MM-dd').format(displayDate);
-    } catch (e) {
-      apiDate = dateController.text.trim();
-    }
-
-    debugPrint('DISPLAY DATE : ${dateController.text}');
-
-    debugPrint('API DATE     : $apiDate');
-
-    try {
-      // -----------------------------------------------------------------------
-      // BATTERY
-      // -----------------------------------------------------------------------
-
-      final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
-
-      // -----------------------------------------------------------------------
-      // NETWORK
-      // -----------------------------------------------------------------------
-
-      final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
-
-      // -----------------------------------------------------------------------
-      // LOCATION
-      // -----------------------------------------------------------------------
-
-      final position = await LocationUtil.instance.getCurrentLocation();
-
-      String latitude = '';
-      String longitude = '';
-      String address = '';
-
-      if (position != null) {
-        latitude = position.latitude.toString();
-
-        longitude = position.longitude.toString();
-
-        address = await LocationUtil.instance.getAddress(
-          position.latitude,
-          position.longitude,
-        );
-      }
-
-      if (!mounted) {
-        return;
-      }
-
-      // -----------------------------------------------------------------------
-      // API EVENT
-      // -----------------------------------------------------------------------
-
-      context.read<QuickAcessBloc>().add(
-        PunchInOutDetailsAddEvent(
-          userId: userId,
-
-          inOutStatus: '2',
-
-          differenceByAndroid: '0.0',
-
-          locationHistoryString: '',
-
-          batteryInfo: batteryInfo,
-
-          networkInfo: networkInfo,
-
-          latitude: latitude,
-
-          longitude: longitude,
-
-          networkLatitude: latitude,
-
-          networkLongitude: longitude,
-
-          gpsLatitude: latitude,
-
-          gpsLongitude: longitude,
-
-          geoAddress: address,
-
-          pinRemark: remarkController.text.trim(),
-
-          startingClosingKmAmount: closingKmController.text.trim(),
-
-          vehicleTypeId: '',
-
-          route: '',
-
-          activityId: '26',
-
-          isForceOutPunch: true,
-
-          date: apiDate,
-
-          newTime: newTimeController.text.trim(),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-        _submissionSent = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Something went wrong: $e', style: AppTextStyles.body),
-        ),
-      );
-    }
-  }
-
-  // ===========================================================================
-  // DISPOSE
-  // ===========================================================================
-
-  @override
-  void dispose() {
-    dateController.dispose();
-
-    lastTimeController.dispose();
-
-    newTimeController.dispose();
-
-    openingKmController.dispose();
-
-    closingKmController.dispose();
-
-    remarkController.dispose();
-
-    super.dispose();
-  }
 
   // ===========================================================================
   // BUILD
@@ -2585,59 +3291,152 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
           // LISTENER
           // ===================================================================
           listener: (context, state) {
+
+
             // ---------------------------------------------------------------
             // SUCCESS
             // ---------------------------------------------------------------
 
+            // if (state.quickAccessStatus ==
+            //         QuickAccessStatus.punchStatusSuccess &&
+            //     _submissionSent) {
+            //   setState(() {
+            //     isLoading = false;
+            //     _submissionSent = false;
+            //     _submittedSuccessfully = true;
+            //   });
+
+            //   AppDialog.show(
+            //     context: context,
+            //     allowBack: false,
+            //     type: DialogType.success,
+            //     title: 'Last Punch Successful',
+            //     message: 'Your Last punch has been submitted successfully.',
+            //     buttonText: 'OK',
+            //     onButtonPressed: () {
+            //       final router = GoRouter.of(context);
+            //       router.go(AppRouter.home);
+            //       router.push(AppRouter.addExpense);
+            //     },
+            //   );
+            // }
+
+
+
+
+            // ===================================================================
+            // SUCCESS
+            // ===================================================================
+
             if (state.quickAccessStatus ==
                     QuickAccessStatus.punchStatusSuccess &&
                 _submissionSent) {
-              setState(() {
-                isLoading = false;
-                _submissionSent = false;
-                _submittedSuccessfully = true;
-              });
 
-              AppDialog.show(
-                context: context,
-                allowBack: false,
-                type: DialogType.success,
-                title: 'Last Punch Successful',
-                message: 'Your Last punch has been submitted successfully.',
-                buttonText: 'OK',
-                onButtonPressed: () {
-                  final router = GoRouter.of(context);
-                  router.go(AppRouter.home);
-                  router.push(AppRouter.addExpense);
-                },
-              );
-            }
+              // NEW START: SUCCESS LOGGING
 
-            // ---------------------------------------------------------------
-            // FAILURE
-            // ---------------------------------------------------------------
+              debugPrint('======================================');
+              debugPrint('LAST FORCE OUT API SUCCESS');
+              debugPrint('IS WEB: $kIsWeb');
+              debugPrint('======================================');
 
-            if (state.quickAccessStatus == QuickAccessStatus.failure &&
-                _submissionSent) {
-              setState(() {
-                isLoading = false;
-                _submissionSent = false;
-              });
+                // NEW END
 
-              AppDialog.show(
-                context: context,
-                type: DialogType.error,
-                title: 'Last Punch Failed',
-                message: state.errorMessage ?? 'Unable to submit Last Punch.',
-                buttonText: 'OK',
-              );
-            }
+                setState(() {
+                  isLoading = false;
+                  _submissionSent = false;
+                  _submittedSuccessfully = true;
+                });
+
+                AppDialog.show(
+                  context: context,
+                  allowBack: false,
+                  type: DialogType.success,
+                  title: 'Last Punch Successful',
+
+                  message:
+                      'Your Last punch has been submitted successfully.',
+
+                  buttonText: 'OK',
+
+                  onButtonPressed: () {
+
+                    final router = GoRouter.of(context);
+
+                    router.go(AppRouter.home);
+
+                    router.push(AppRouter.addExpense);
+                  },
+                );
+              }
+
+
+
+
+            // // ---------------------------------------------------------------
+            // // FAILURE
+            // // ---------------------------------------------------------------
+
+            // if (state.quickAccessStatus == QuickAccessStatus.failure &&
+            //     _submissionSent) {
+            //   setState(() {
+            //     isLoading = false;
+            //     _submissionSent = false;
+            //   });
+
+            //   AppDialog.show(
+            //     context: context,
+            //     type: DialogType.error,
+            //     title: 'Last Punch Failed',
+            //     message: state.errorMessage ?? 'Unable to submit Last Punch.',
+            //     buttonText: 'OK',
+            //   );
+            // }
+
+
+              // ===================================================================
+              // FAILURE
+              // ===================================================================
+
+              if (state.quickAccessStatus == QuickAccessStatus.failure &&
+                  _submissionSent) {
+
+                // NEW START: API ERROR LOGGING
+
+                debugPrint('======================================');
+                debugPrint('LAST FORCE OUT API FAILED');
+                debugPrint('IS WEB: $kIsWeb');
+                debugPrint('API ERROR: ${state.errorMessage}');
+                debugPrint('======================================');
+
+                // NEW END
+
+                setState(() {
+                  isLoading = false;
+                  _submissionSent = false;
+                });
+
+                AppDialog.show(
+                  context: context,
+                  type: DialogType.error,
+                  title: 'Last Punch Failed',
+
+                  message: state.errorMessage ??
+                      'Unable to submit Last Punch.',
+
+                  buttonText: 'OK',
+                );
+              }
+
+
+
+
           },
 
           // ===================================================================
           // BUILDER
           // ===================================================================
           builder: (context, state) {
+            final showKmFields = _showKmFields(state);
             return Form(
               key: _formKey,
               child: Column(
@@ -2750,7 +3549,7 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
                                 // ---------------------------------------------
                                 // KM ROW
                                 // ---------------------------------------------
-                                Row(
+                                if (showKmFields) Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
 
                                   children: [
@@ -2813,7 +3612,7 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
                                 // ---------------------------------------------
                                 // CLOSING KM ERROR
                                 // ---------------------------------------------
-                                if (closingKmError != null) ...[
+                                if (showKmFields && closingKmError != null) ...[
                                   SizedBox(height: 5.h),
 
                                   _errorMessage(closingKmError!),
@@ -2824,15 +3623,18 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
                                 // ---------------------------------------------
                                 // REMARK
                                 // ---------------------------------------------
-                                _modernTextField(
-                                  controller: remarkController,
+                                // _modernTextField(
+                                //   controller: remarkController,
 
-                                  hintText: 'Enter Remark',
+                                //   hintText: 'Enter Remark',
 
-                                  icon: Icons.edit_note_rounded,
+                                //   icon: Icons.edit_note_rounded,
 
-                                  maxLines: 2,
-                                ),
+                                //   maxLines: 2,
+                                // ),
+
+                                // REMARK WITH SPEECH TO TEXT
+                                _buildRemarkCard(),
                               ],
                             ),
                           ),
@@ -3293,9 +4095,20 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
           height: 48.h,
 
           child: ElevatedButton(
-            onPressed: isLoading || _submittedSuccessfully
-                ? null
-                : _submitPunch,
+
+            // onPressed: isLoading || _submittedSuccessfully
+            //     ? null
+            //     : _submitPunch,
+
+
+            // UPDATED: Prevent submission during voice recording.
+
+              onPressed: isLoading ||
+                      _submittedSuccessfully ||
+                      _voiceActive
+                  ? null
+                  : _submitPunch,
+
 
             style: ElevatedButton.styleFrom(
               elevation: 0,
@@ -3333,27 +4146,7 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
                     children: [
                       Icon(Icons.fingerprint_rounded, size: 18.sp),
 
-                      // Container(
-                      //   width: 28.w,
-                      //   height: 28.w,
-
-                      //   decoration:
-                      //       BoxDecoration(
-                      //     color: context.appOnPrimary
-                      //         .withValues(alpha: 0.15),
-                      //     borderRadius:
-                      //         BorderRadius.circular(
-                      //       8.r,
-                      //     ),
-                      //   ),
-
-                      //   child: Icon(
-                      //     Icons
-                      //         .schedule_send_rounded,
-                      //     color: context.appOnPrimary,
-                      //     size: 16.sp,
-                      //   ),
-                      // ),
+                      
                       SizedBox(width: 8.w),
 
                       Text(
@@ -3363,15 +4156,7 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
                         ),
                       ),
 
-                      // SizedBox(
-                      //   width: 7.w,
-                      // ),
-
-                      // Icon(
-                      //   Icons
-                      //       .arrow_forward_rounded,
-                      //   size: 17.sp,
-                      // ),
+                    
                     ],
                   ),
           ),
@@ -3504,4 +4289,4 @@ class _LastForceOutScreenState extends State<LastForceOutScreen> {
 }
 
 
-*/
+

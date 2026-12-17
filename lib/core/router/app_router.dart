@@ -1,5 +1,7 @@
 import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/di/demo_distributor_di.dart';
+import 'package:solufine/features/fertilizer_calculator/presentation/fertilizer_bloc.dart';
+import 'package:solufine/features/fertilizer_calculator/presentation/fertilizer_calculator_page.dart';
 import 'package:solufine/features/future_dealer/domain/entities/future_dealer_entity.dart';
 import 'package:solufine/features/future_dealer/presentation/bloc/future_dealer_bloc.dart';
 import 'package:solufine/features/future_dealer/presentation/pages/future_dealer_page.dart';
@@ -246,6 +248,10 @@ class AppRouter {
   static const String futureDealer = '/futureDealer';
    static const String scanVisitinCard = '/scanVisitinCard';
 
+   static const String fertilizerCalculator = '/fertilizerCalculator';
+
+
+
   static final GoRouter router = GoRouter(
     navigatorKey: navigatorKey,
     initialLocation: splash,
@@ -391,6 +397,20 @@ GoRoute(
     );
   },
 ),
+
+
+GoRoute(
+  path: fertilizerCalculator,
+  name: 'fertilizerCalculator',
+
+  builder: (context, state) {
+    return BlocProvider<FertilizerBloc>(
+      create: (_) => sl<FertilizerBloc>(),
+      child: const FertilizerCalculatorPage(),
+    );
+  },
+),
+
 
       GoRoute(
         path: gallery,
@@ -1046,21 +1066,67 @@ GoRoute(
           );
         },
       ),
+
+
+
+      // GoRoute(
+      //   path: dealrFollowUpAddNew,
+      //   name: 'dealrFollowUpAddNew',
+      //   builder: (context, state) {
+      //     final extra = state.extra;
+      //     if (extra case (
+      //       dealerId: final String id,
+      //       dealerName: final String name,
+      //     )) {
+      //       return AddDealerVisitPage(dealerId: id, dealerName: name);
+      //     }
+      //     final dealerId = extra is String ? extra : '';
+      //     return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerId);
+      //   },
+      // ),
+
+
       GoRoute(
         path: dealrFollowUpAddNew,
         name: 'dealrFollowUpAddNew',
+
         builder: (context, state) {
           final extra = state.extra;
+
+          // CASE 1: Open from Caller ID dialog
+          if (extra case (
+            dealerId: final String id,
+            dealerName: final String name,
+            followUpType: final String type,
+          )) {
+            return AddDealerVisitPage(
+              dealerId: id,
+              dealerName: name,
+              initialFollowUpType: type,
+            );
+          }
+
+          // CASE 2: Existing navigation with dealer details
           if (extra case (
             dealerId: final String id,
             dealerName: final String name,
           )) {
-            return AddDealerVisitPage(dealerId: id, dealerName: name);
+            return AddDealerVisitPage(
+              dealerId: id,
+              dealerName: name,
+            );
           }
+
+          // CASE 3: Existing navigation with dealer ID
           final dealerId = extra is String ? extra : '';
-          return AddDealerVisitPage(dealerId: dealerId, dealerName: dealerId);
+
+          return AddDealerVisitPage(
+            dealerId: dealerId,
+            dealerName: dealerId,
+          );
         },
       ),
+      
 
       GoRoute(
         path: dealerUpdate,

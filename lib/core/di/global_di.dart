@@ -1,4 +1,6 @@
+import 'package:solufine/core/di/caller_id_di.dart';
 import 'package:solufine/core/di/complaint_form_di.dart';
+import 'package:solufine/core/di/fertilizer_di.dart';
 import 'package:solufine/core/di/field_visit_di.dart';
 import 'package:solufine/core/di/dsi_di.dart';
 import 'package:solufine/core/di/farmer_coupon_di.dart';
@@ -44,11 +46,12 @@ import 'package:solufine/core/di/not_visited_dealer_di.dart';
 import 'package:solufine/core/di/notification_di.dart';
 import 'package:solufine/core/di/place_order_target_di.dart';
 import 'package:solufine/core/di/product_di.dart';
+import 'package:solufine/core/di/remark_ai_di.dart';
 import 'package:solufine/core/di/sales_return_di.dart';
 import 'package:solufine/core/di/sales_target_di.dart';
 import 'package:solufine/core/di/order_history_di.dart';
 import 'package:solufine/core/di/quiz_di.dart';
-import 'package:solufine/core/di/product_di.dart';
+
 import 'package:solufine/core/di/sales_return_history_di.dart';
 import 'package:solufine/core/di/schedule_di.dart';
 import 'package:solufine/core/di/schedule_list_di.dart';
@@ -65,6 +68,7 @@ import 'package:solufine/core/di/visit_month_wise_di.dart';
 import 'package:solufine/core/di/visit_report_di.dart';
 import 'package:get_it/get_it.dart';
 import 'package:solufine/core/di/visiting_card_di.dart';
+
 
 final sl = GetIt.instance;
 
@@ -105,7 +109,7 @@ Future<void> initGlobalDi() async {
   await initExpenseDi();
   await initFollowupDi();
   await initEnquiryDi();
-  await initDealerDI();
+ 
   // await initLocationTrackingDi();
   await initSelfTargetDi();
   await initMonthlyPerformanceDi();
@@ -134,6 +138,9 @@ await ThemeDI.register(sl);
    initQuizDI();
    await initFutureDealerDi();
    await initVisitingCardDi();
+   await initFertilizerDi();
+   await initRemarkAiDi();
+   await initCallerIdDi();
 
 }
 
