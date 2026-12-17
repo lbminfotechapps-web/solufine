@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:solufine/core/theme/app_theme_context.dart';
@@ -106,7 +105,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
         showThemeButton: false,
         title: 'Dealer List',
         showBackButton: true,
-        onBackTap: () => context.go('/visits'),
+        onBackTap: () => Navigator.of(context).pop(),
         action: _downloading
             ? Padding(
                 padding: const EdgeInsets.all(16),

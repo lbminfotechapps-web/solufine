@@ -12,7 +12,7 @@ import 'package:solufine/core/location_tracking/location_repository.dart';
 import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/theme/app_theme_context.dart';
 import 'package:solufine/core/utility/appdialog.dart';
-import 'package:solufine/core/utility/cameracapturepage.dart';
+import 'package:solufine/core/utility/app_image_picker.dart';
 import 'package:solufine/core/utility/data_list.dart';
 import 'package:solufine/core/utility/device_info_util.dart';
 import 'package:solufine/core/utility/location_util.dart';
@@ -1411,20 +1411,16 @@ Widget _buildRemarkCard() {
   Future<void> _captureImage() async {
     try {
       debugPrint('================================');
-      debugPrint('OPENING INTERNAL CAMERA');
+      debugPrint('OPENING CAMERA');
 
-      final String? capturedImagePath = await Navigator.of(context)
-          .push<String>(
-            MaterialPageRoute(builder: (_) => const CameraCapturePage()),
-          );
+      final File? newFile = await AppImagePicker.instance.pickFromCamera();
 
-      // Camera cancelled
-      if (capturedImagePath == null || capturedImagePath.trim().isEmpty) {
+      if (newFile == null) {
         debugPrint('CAMERA CANCELLED');
         return;
       }
 
-      final File newFile = File(capturedImagePath);
+      final String capturedImagePath = newFile.path;
 
       // Check file
       if (!await newFile.exists()) {
