@@ -91,7 +91,12 @@ class _DealerReportDialogState extends State<DealerReportDialog> {
     final selected = await showDatePicker(
       context: context,
       initialDate:
-          (from ? _fromDate : _toDate) ?? (from ? _toDate : _fromDate) ?? today,
+          (from ? _fromDate : _toDate) ??
+          (from && _toDate != null && today.isAfter(_toDate!)
+              ? _toDate!
+              : !from && _fromDate != null && today.isBefore(_fromDate!)
+              ? _fromDate!
+              : today),
       firstDate: from ? DateTime(1900) : (_fromDate ?? DateTime(1900)),
       lastDate: from
           ? (_toDate ?? DateTime(2100, 12, 31))
@@ -214,9 +219,13 @@ class _DealerReportDialogState extends State<DealerReportDialog> {
                           .map(
                             (company) => DropdownMenuItem<String>(
                               value: company.key,
-                              child: Text(
-                                company.value,
-                                overflow: TextOverflow.ellipsis,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  company.value,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ),
                             ),
                           )

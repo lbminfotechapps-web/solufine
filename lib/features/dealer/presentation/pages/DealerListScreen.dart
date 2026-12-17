@@ -683,9 +683,7 @@ class _DealerListScreenState extends State<DealerListScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                       
-                       
-                       
+
                         // child: Row(
                         //   children: [
                         //     Expanded(
@@ -699,8 +697,6 @@ class _DealerListScreenState extends State<DealerListScreen> {
                         //         ),
                         //       ),
                         //     ),
-
-                            
 
                         //     Container(
                         //       padding: const EdgeInsets.symmetric(
@@ -722,99 +718,97 @@ class _DealerListScreenState extends State<DealerListScreen> {
                         //     ),
                         //   ],
                         // ),
-
-
-                      child: Row(
-                        children: [
-                          // EXISTING TITLE
-                          Expanded(
-                            child: Text(
-                              _searchText.isEmpty
-                                  ? 'Your dealers'
-                                  : 'Search results',
-                              style: AppTextStyles.sectionTitle.copyWith(
-                                letterSpacing: -0.4,
-                                color: context.primaryTextColor,
-                              ),
-                            ),
-                          ),
-
-                          // EXISTING DEALER COUNT
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.primaryColor.withValues(
-                                alpha: 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${dealers.length}',
-                              style: AppTextStyles.buttonSmall.copyWith(
-                                color: context.primaryColor,
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(width: 8),
-
-                          // ==========================================
-                          // NEW: FUTURE DEALER BUTTON
-                          // ==========================================
-
-                          ElevatedButton.icon(
-                            onPressed: () async {
-                              final dealer = await context
-                                  .pushNamed<FutureDealerEntity>('futureDealer');
-                              if (!context.mounted || dealer == null) return;
-
-                              context.pushNamed('dealrFollowUpAdd', extra: dealer);
-                            },
-
-                            icon: const Icon(
-                              Icons.storefront_outlined,
-                              size: 16,
-                            ),
-
-                            label: Text(
-                              'Future Dealer',
-                              style: AppTextStyles.buttonSmall.copyWith(
-                                color: Colors.white,
+                        child: Row(
+                          children: [
+                            // EXISTING TITLE
+                            Expanded(
+                              child: Text(
+                                _searchText.isEmpty
+                                    ? 'Your dealers'
+                                    : 'Search results',
+                                style: AppTextStyles.sectionTitle.copyWith(
+                                  letterSpacing: -0.4,
+                                  color: context.primaryTextColor,
+                                ),
                               ),
                             ),
 
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: context.primaryColor,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-
-                              minimumSize: const Size(0, 34),
-
+                            // EXISTING DEALER COUNT
+                            Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
-                                vertical: 8,
+                                vertical: 5,
                               ),
-
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-
-                              shape: RoundedRectangleBorder(
+                              decoration: BoxDecoration(
+                                color: context.primaryColor.withValues(
+                                  alpha: 0.08,
+                                ),
                                 borderRadius: BorderRadius.circular(8),
                               ),
+                              child: Text(
+                                '${dealers.length}',
+                                style: AppTextStyles.buttonSmall.copyWith(
+                                  color: context.primaryColor,
+                                ),
+                              ),
                             ),
-                          ),
 
-                          // ==========================================
-                          // END FUTURE DEALER BUTTON
-                          // ==========================================
-                        ],
-                      ),
+                            const SizedBox(width: 8),
 
-                        
+                            // ==========================================
+                            // NEW: FUTURE DEALER BUTTON
+                            // ==========================================
+                            ElevatedButton.icon(
+                              onPressed: () async {
+                                final dealer = await context
+                                    .pushNamed<FutureDealerEntity>(
+                                      'futureDealer',
+                                    );
+                                if (!context.mounted || dealer == null) return;
 
+                                context.pushNamed(
+                                  'dealrFollowUpAdd',
+                                  extra: dealer,
+                                );
+                              },
 
+                              icon: const Icon(
+                                Icons.storefront_outlined,
+                                size: 16,
+                              ),
+
+                              label: Text(
+                                'Future Dealer',
+                                style: AppTextStyles.buttonSmall.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: context.primaryColor,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+
+                                minimumSize: const Size(0, 34),
+
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                            ),
+
+                            // ==========================================
+                            // END FUTURE DEALER BUTTON
+                            // ==========================================
+                          ],
+                        ),
                       ),
                       Expanded(
                         child: dealers.isEmpty
@@ -1318,7 +1312,6 @@ class _DealerListItem extends StatelessWidget {
               child: Divider(height: 1, color: context.borderColor),
             ),
 
-
             Row(
               children: [
                 Expanded(
@@ -1510,22 +1503,22 @@ class _DealerListItem extends StatelessWidget {
                         Icons.menu_book_outlined,
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: context.borderColor,
-                      ),
-                    ),
-                    Expanded(
-                      child: _reportAction(
-                        context,
-                        'Outstanding',
-                        'outstanding',
-                        Icons.account_balance_wallet_outlined,
-                      ),
-                    ),
+                    // Padding(
+                    //   padding: const EdgeInsets.symmetric(vertical: 12),
+                    //   child: VerticalDivider(
+                    //     width: 1,
+                    //     thickness: 1,
+                    //     color: context.borderColor,
+                    //   ),
+                    // ),
+                    // Expanded(
+                    //   child: _reportAction(
+                    //     context,
+                    //     'Outstanding',
+                    //     'outstanding',
+                    //     Icons.account_balance_wallet_outlined,
+                    //   ),
+                    // ),
                   ],
                 ),
               ),
