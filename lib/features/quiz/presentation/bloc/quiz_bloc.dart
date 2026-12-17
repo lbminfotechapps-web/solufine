@@ -9,7 +9,6 @@ import 'quiz_state.dart';
 import '../../domain/usecases/get_submitted_quiz_usecase.dart';
 
 class QuizBloc extends Bloc<QuizEvent, QuizState> {
-
   final GetQuizQuestionsUseCase getQuizQuestionsUseCase;
   final SubmitQuizUseCase submitQuizUseCase;
   final GetSubmittedQuizUseCase getSubmittedQuizUseCase;
@@ -19,7 +18,6 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
     required this.submitQuizUseCase,
     required this.getSubmittedQuizUseCase,
   }) : super(const QuizState()) {
-
     // REGISTER BOTH EVENTS
     on<GetQuizQuestionsEvent>(_onGetQuizQuestions);
     on<SubmitQuizEvent>(_onSubmitQuiz);
@@ -34,22 +32,14 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
     GetQuizQuestionsEvent event,
     Emitter<QuizState> emit,
   ) async {
-
     if (state.submitStatus == QuizStatus.loading) return;
 
     try {
-      emit(
-        const QuizState(
-          status: QuizStatus.loading,
-        ),
-      );
+      emit(const QuizState(status: QuizStatus.loading));
 
-      final response = await getQuizQuestionsUseCase(
-        event.articleId,
-      );
+      final response = await getQuizQuestionsUseCase(event.articleId);
 
       if (response.status) {
-
         emit(
           state.copyWith(
             status: QuizStatus.success,
@@ -57,9 +47,7 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
             errorMessage: '',
           ),
         );
-
       } else {
-
         emit(
           state.copyWith(
             status: QuizStatus.failure,
@@ -67,9 +55,7 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
           ),
         );
       }
-
     } catch (e, stackTrace) {
-
       debugPrint('GET QUIZ ERROR: $e');
       debugPrintStack(stackTrace: stackTrace);
 
@@ -90,7 +76,6 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
     SubmitQuizEvent event,
     Emitter<QuizState> emit,
   ) async {
-
     // Prevent duplicate submission
     if (state.submitStatus == QuizStatus.loading ||
         state.submitStatus == QuizStatus.success) {
@@ -98,7 +83,6 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
     }
 
     try {
-
       // STEP 1: Show submit button loader
       emit(
         state.copyWith(
@@ -117,7 +101,6 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
 
       // STEP 3: Handle API response
       if (response.status && response.result != null) {
-
         emit(
           state.copyWith(
             submitStatus: QuizStatus.success,
@@ -125,97 +108,84 @@ class QuizBloc extends Bloc<QuizEvent, QuizState> {
             submitErrorMessage: '',
           ),
         );
-
       } else {
-
         emit(
           state.copyWith(
             submitStatus: QuizStatus.failure,
             submitErrorMessage: response.status
                 ? 'Quiz response does not contain result details.'
                 : response.message.isNotEmpty
-                    ? response.message
-                    : 'Unable to submit quiz.',
+                ? response.message
+                : 'Unable to submit quiz.',
           ),
         );
       }
-
     } catch (e, stackTrace) {
-
       debugPrint('SUBMIT QUIZ ERROR: $e');
       debugPrintStack(stackTrace: stackTrace);
 
       emit(
         state.copyWith(
           submitStatus: QuizStatus.failure,
-          submitErrorMessage:
-              'Unable to submit quiz. Please try again.',
+          submitErrorMessage: 'Unable to submit quiz. Please try again.',
         ),
       );
     }
   }
 
   Future<void> _onGetSubmittedQuiz(
-  GetSubmittedQuizEvent event,
-  Emitter<QuizState> emit,
-) async {
+    GetSubmittedQuizEvent event,
+    Emitter<QuizState> emit,
+  ) async {
+    if (state.submittedQuizStatus == QuizStatus.loading) {
+      return;
+    }
 
-  if (state.submittedQuizStatus == QuizStatus.loading) {
-    return;
-  }
-
-  try {
-
-    // STEP 1: LOADING
-    emit(
-      state.copyWith(
-        submittedQuizStatus: QuizStatus.loading,
-        submittedQuizErrorMessage: '',
-      ),
-    );
-
-    // STEP 2: CALL USECASE
-    final response = await getSubmittedQuizUseCase(
-      loginUserId: event.loginUserId,
-      articleId: event.articleId,
-    );
-
-    // STEP 3: HANDLE RESPONSE
-    if (response.status) {
-
+    try {
+      // STEP 1: LOADING
       emit(
         state.copyWith(
-          submittedQuizStatus: QuizStatus.success,
-          submittedQuizResponse: response,
+          submittedQuizStatus: QuizStatus.loading,
           submittedQuizErrorMessage: '',
         ),
       );
 
-    } else {
+      // STEP 2: CALL USECASE
+      final response = await getSubmittedQuizUseCase(
+        loginUserId: event.loginUserId,
+        articleId: event.articleId,
+      );
+
+      // STEP 3: HANDLE RESPONSE
+      if (response.status) {
+        emit(
+          state.copyWith(
+            submittedQuizStatus: QuizStatus.success,
+            submittedQuizResponse: response,
+            submittedQuizErrorMessage: '',
+          ),
+        );
+      } else {
+        emit(
+          state.copyWith(
+            submittedQuizStatus: QuizStatus.failure,
+            submittedQuizErrorMessage: response.message.isNotEmpty
+                ? response.message
+                : 'Unable to load submitted quizzes',
+          ),
+        );
+      }
+    } catch (e, stackTrace) {
+      debugPrint('GET SUBMITTED QUIZ ERROR: $e');
+      debugPrintStack(stackTrace: stackTrace);
 
       emit(
         state.copyWith(
           submittedQuizStatus: QuizStatus.failure,
           submittedQuizErrorMessage:
-              response.message.isNotEmpty
-                  ? response.message
-                  : 'Unable to load submitted quizzes',
+              'Unable to load submitted quizzes. Please try again.',
         ),
       );
     }
-
-  } catch (e, stackTrace) {
-
-    debugPrint('GET SUBMITTED QUIZ ERROR: $e');
-    debugPrintStack(stackTrace: stackTrace);
-
-    emit(
-      state.copyWith(
-        submittedQuizStatus: QuizStatus.failure,
-        submittedQuizErrorMessage:
-            'Unable to load submitted quizzes. Please try again.',
-      ),
-    );
   }
-}
 }

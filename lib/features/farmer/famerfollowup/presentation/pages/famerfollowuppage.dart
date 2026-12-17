@@ -9,7 +9,7 @@ import 'package:solufine/core/location_tracking/location_repository.dart';
 import 'package:solufine/core/router/app_router.dart';
 import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/utility/appdialog.dart';
-import 'package:solufine/core/utility/cameracapturepage.dart';
+import 'package:solufine/core/utility/app_image_picker.dart';
 import 'package:solufine/core/utility/geo_image_stamp.dart';
 import 'package:solufine/core/utility/image_compression.dart';
 import 'package:solufine/core/utility/image_side_crop.dart';
@@ -869,19 +869,14 @@ class _FamerFollowupPageState extends State<FamerFollowupPage> {
       debugPrint('========== FARMER PHOTO CAPTURE ==========');
 
       // ============================================================
-      // 1. OPEN EXISTING CAMERA PAGE - SAME
+      // 1. OPEN DEVICE CAMERA
       // ============================================================
 
-      final String? capturedImagePath = await Navigator.of(context)
-          .push<String>(
-            MaterialPageRoute(builder: (_) => const CameraCapturePage()),
-          );
+      final File? originalImage = await AppImagePicker.instance.pickFromCamera();
 
-      if (capturedImagePath == null || capturedImagePath.isEmpty) {
+      if (originalImage == null) {
         return;
       }
-
-      final File originalImage = File(capturedImagePath);
 
       if (!await originalImage.exists()) {
         _showMessage('Captured image not found');
