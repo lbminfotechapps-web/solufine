@@ -127,6 +127,16 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
 
   String? _quickAccessStorageKey;
 
+  int _quickAccessLoadRequest = 0;
+
+   // Check whether user is logged in
+    bool get _isLoggedIn =>
+    _quickAccessOrderLoaded &&
+    _quickAccessStorageKey != null;
+
+
+
+
   Future<void> _openVoiceMenu() async {
     if (_voiceMenuOpen) return;
     _voiceMenuOpen = true;
@@ -325,15 +335,34 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     debugPrint('========================================');
   }
 
-  @override
-  void initState() {
-    super.initState();
+  // @override
+  // void initState() {
+  //   super.initState();
 
-    TabRefresh.home.addListener(_resetMenuSearch);
+  //   TabRefresh.home.addListener(_resetMenuSearch);
 
-    // Load saved positions when QuickAccessSection opens.
-    _loadQuickAccessOrder();
-  }
+  //   // Load saved positions when QuickAccessSection opens.
+  //   _loadQuickAccessOrder();
+  // }
+
+
+@override
+void initState() {
+  super.initState();
+
+  TabRefresh.home.addListener(_onHomeRefresh);
+
+  _loadQuickAccessOrder();
+}
+
+void _onHomeRefresh() {
+  if (!mounted) return;
+
+  _resetMenuSearch();
+
+  _loadQuickAccessOrder();
+}
+
 
   @override
   void didChangeDependencies() {
@@ -349,21 +378,51 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     delegate.addListener(_onMenuRouteChanged);
   }
 
-  void _onMenuRouteChanged() {
-    final delegate = _menuRouterDelegate;
-    if (!mounted || delegate == null || delegate.currentConfiguration.isEmpty) {
-      return;
-    }
+  // void _onMenuRouteChanged() {
+  //   final delegate = _menuRouterDelegate;
+  //   if (!mounted || delegate == null || delegate.currentConfiguration.isEmpty) {
+  //     return;
+  //   }
 
-    final location = delegate.state.uri;
-    if (_lastMenuLocation == location) return;
-    _lastMenuLocation = location;
+  //   final location = delegate.state.uri;
+  //   if (_lastMenuLocation == location) return;
+  //   _lastMenuLocation = location;
 
-    // Navigation can notify while the widget tree is building.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _resetMenuSearch();
-    });
+  //   // Navigation can notify while the widget tree is building.
+  //   WidgetsBinding.instance.addPostFrameCallback((_) {
+  //     if (mounted) _resetMenuSearch();
+  //   });
+  // }
+
+void _onMenuRouteChanged() {
+  final delegate = _menuRouterDelegate;
+
+  if (!mounted ||
+      delegate == null ||
+      delegate.currentConfiguration.isEmpty) {
+    return;
   }
+
+  final location = delegate.state.uri;
+
+  if (_lastMenuLocation == location) return;
+
+  _lastMenuLocation = location;
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+
+    _resetMenuSearch();
+
+    _loadQuickAccessOrder();
+  });
+}
+
+
+
+
+
+
 
   void _resetMenuSearch() {
     if (_searchController.text.isEmpty && _searchText.isEmpty) return;
@@ -374,29 +433,65 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     });
   }
 
-  @override
-  void dispose() {
-    TabRefresh.home.removeListener(_resetMenuSearch);
-    _menuRouterDelegate?.removeListener(_onMenuRouteChanged);
-    _searchController.dispose();
-    super.dispose();
-  }
+  // @override
+  // void dispose() {
+  //   TabRefresh.home.removeListener(_resetMenuSearch);
+  //   _menuRouterDelegate?.removeListener(_onMenuRouteChanged);
+  //   _searchController.dispose();
+  //   super.dispose();
+  // }
+
+
+@override
+void dispose() {
+  TabRefresh.home.removeListener(_onHomeRefresh);
+
+  _menuRouterDelegate?.removeListener(_onMenuRouteChanged);
+
+  _searchController.dispose();
+
+  super.dispose();
+}
+
+
+  // @override
+  // void didUpdateWidget(covariant QuickAccessSection oldWidget) {
+  //   super.didUpdateWidget(oldWidget);
+
+  //   if (oldWidget.menus != widget.menus) {
+  //     if (_isEditingQuickAccess) {
+  //       // New or removed API menus are reflected during editing.
+  //       visibleItemCount = widget.menus.length;
+  //     } else {
+  //       visibleItemCount = initialItemCount;
+  //     }
+
+  //     _showAllReports = false;
+  //   }
+  // }
+
+
+
 
   @override
-  void didUpdateWidget(covariant QuickAccessSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
+void didUpdateWidget(covariant QuickAccessSection oldWidget) {
+  super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.menus != widget.menus) {
-      if (_isEditingQuickAccess) {
-        // New or removed API menus are reflected during editing.
-        visibleItemCount = widget.menus.length;
-      } else {
-        visibleItemCount = initialItemCount;
-      }
-
-      _showAllReports = false;
+  if (oldWidget.menus != widget.menus) {
+    if (_isEditingQuickAccess) {
+      visibleItemCount = widget.menus.length;
+    } else {
+      visibleItemCount = initialItemCount;
     }
+
+    _showAllReports = false;
+
+    // Refresh login status after receiving new menus
+    _loadQuickAccessOrder();
   }
+}
+
+
 
   void _showMore() {
     setState(() {
@@ -480,45 +575,127 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
   // LOAD SAVED QUICK ACCESS MENU ORDER
   // ============================================================
 
-  Future<void> _loadQuickAccessOrder() async {
-    try {
-      final userData = await SecureStorage.instance.getUserData();
 
-      final String? loggedInUserId = userData?['user_id']?.toString();
 
-      final prefs = await SharedPreferences.getInstance();
 
-      // Keep the order separate for every logged-in user.
-      final String? storageKey =
-          loggedInUserId == null || loggedInUserId.isEmpty
-          ? null
-          : 'quick_access_order_$loggedInUserId';
 
-      final List<String> savedOrder = storageKey == null
-          ? []
-          : prefs.getStringList(storageKey) ?? [];
+  // Future<void> _loadQuickAccessOrder() async {
+  //   try {
+  //     final userData = await SecureStorage.instance.getUserData();
 
-      if (!mounted) return;
+  //     final String? loggedInUserId = userData?['user_id']?.toString();
 
-      setState(() {
-        _quickAccessStorageKey = storageKey;
-        _orderedQuickAccessIds = savedOrder;
-        _quickAccessOrderLoaded = true;
-      });
+  //     final prefs = await SharedPreferences.getInstance();
 
-      debugPrint('========== QUICK ACCESS ORDER LOADED ==========');
-      debugPrint('User ID: $loggedInUserId');
-      debugPrint('Saved Menu Order: $_orderedQuickAccessIds');
-    } catch (e) {
-      debugPrint('QUICK ACCESS ORDER LOAD ERROR: $e');
+  //     // Keep the order separate for every logged-in user.
+  //     final String? storageKey =
+  //         loggedInUserId == null || loggedInUserId.isEmpty
+  //         ? null
+  //         : 'quick_access_order_$loggedInUserId';
 
-      if (!mounted) return;
+  //     final List<String> savedOrder = storageKey == null
+  //         ? []
+  //         : prefs.getStringList(storageKey) ?? [];
 
-      setState(() {
-        _quickAccessOrderLoaded = true;
-      });
+  //     if (!mounted) return;
+
+  //     setState(() {
+  //       _quickAccessStorageKey = storageKey;
+  //       _orderedQuickAccessIds = savedOrder;
+  //       _quickAccessOrderLoaded = true;
+  //     });
+
+  //     debugPrint('========== QUICK ACCESS ORDER LOADED ==========');
+  //     debugPrint('User ID: $loggedInUserId');
+  //     debugPrint('Saved Menu Order: $_orderedQuickAccessIds');
+  //   } catch (e) {
+  //     debugPrint('QUICK ACCESS ORDER LOAD ERROR: $e');
+
+  //     if (!mounted) return;
+
+  //     setState(() {
+  //       _quickAccessOrderLoaded = true;
+  //     });
+  //   }
+  // }
+
+
+Future<void> _loadQuickAccessOrder() async {
+  final requestId = ++_quickAccessLoadRequest;
+
+  try {
+    final userData =
+        await SecureStorage.instance.getUserData();
+
+    final String loggedInUserId =
+        userData?['user_id']?.toString().trim() ?? '';
+
+    final int? parsedUserId =
+        int.tryParse(loggedInUserId);
+
+    final bool isLoggedIn =
+        parsedUserId != null && parsedUserId > 0;
+
+    debugPrint('========== QUICK ACCESS LOGIN ==========');
+    debugPrint('User ID: $loggedInUserId');
+    debugPrint('Is Logged In: $isLoggedIn');
+
+    final String? storageKey = isLoggedIn
+        ? 'quick_access_order_$loggedInUserId'
+        : null;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    final List<String> savedOrder = storageKey == null
+        ? []
+        : prefs.getStringList(storageKey) ?? [];
+
+    if (!mounted ||
+        requestId != _quickAccessLoadRequest) {
+      return;
     }
+
+    final bool userChanged =
+        _quickAccessStorageKey != storageKey;
+
+    setState(() {
+      _quickAccessStorageKey = storageKey;
+      _quickAccessOrderLoaded = true;
+
+      if (userChanged || !_isEditingQuickAccess) {
+        _orderedQuickAccessIds = savedOrder;
+      }
+
+      if (!isLoggedIn || userChanged) {
+        _isEditingQuickAccess = false;
+        visibleItemCount = initialItemCount;
+      }
+    });
+
+    debugPrint('Storage Key: $_quickAccessStorageKey');
+    debugPrint('Edit Visible: $_isLoggedIn');
+    debugPrint('Saved Menu Order: $_orderedQuickAccessIds');
+    debugPrint('========================================');
+
+  } catch (e) {
+    debugPrint('QUICK ACCESS ORDER LOAD ERROR: $e');
+
+    if (!mounted ||
+        requestId != _quickAccessLoadRequest) {
+      return;
+    }
+
+    setState(() {
+      _quickAccessStorageKey = null;
+      _orderedQuickAccessIds = [];
+      _quickAccessOrderLoaded = true;
+      _isEditingQuickAccess = false;
+      visibleItemCount = initialItemCount;
+    });
   }
+}
+
+
 
   // ============================================================
   // SAVE QUICK ACCESS MENU ORDER
@@ -574,67 +751,138 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
   // REORDER MENU ON DRAG AND DROP
   // ============================================================
 
-  void _reorderQuickAccessMenu({
-    required String draggedMenuId,
-    required String targetMenuId,
-    required List<MenuEntity> currentMenus,
-  }) {
-    if (!_isEditingQuickAccess || draggedMenuId == targetMenuId) {
-      return;
-    }
+  // void _reorderQuickAccessMenu({
+  //   required String draggedMenuId,
+  //   required String targetMenuId,
+  //   required List<MenuEntity> currentMenus,
+  // }) {
+  //   if (!_isEditingQuickAccess || draggedMenuId == targetMenuId) {
+  //     return;
+  //   }
 
-    final List<String> menuIds = currentMenus
-        .map((menu) => menu.menuId)
-        .toList();
+  //   final List<String> menuIds = currentMenus
+  //       .map((menu) => menu.menuId)
+  //       .toList();
 
-    final int oldIndex = menuIds.indexOf(draggedMenuId);
-    final int newIndex = menuIds.indexOf(targetMenuId);
+  //   final int oldIndex = menuIds.indexOf(draggedMenuId);
+  //   final int newIndex = menuIds.indexOf(targetMenuId);
 
-    if (oldIndex == -1 || newIndex == -1) {
-      return;
-    }
+  //   if (oldIndex == -1 || newIndex == -1) {
+  //     return;
+  //   }
 
-    menuIds.removeAt(oldIndex);
-    menuIds.insert(newIndex, draggedMenuId);
+  //   menuIds.removeAt(oldIndex);
+  //   menuIds.insert(newIndex, draggedMenuId);
 
-    setState(() {
-      _orderedQuickAccessIds = menuIds;
-    });
+  //   setState(() {
+  //     _orderedQuickAccessIds = menuIds;
+  //   });
 
-    // Save the new order locally.
-    _saveQuickAccessOrder(List<String>.from(menuIds));
+  //   // Save the new order locally.
+  //   _saveQuickAccessOrder(List<String>.from(menuIds));
 
-    debugPrint('========== QUICK ACCESS REORDER ==========');
-    debugPrint('Dragged Menu: $draggedMenuId');
-    debugPrint('Target Menu: $targetMenuId');
-    debugPrint('New Order: $menuIds');
+  //   debugPrint('========== QUICK ACCESS REORDER ==========');
+  //   debugPrint('Dragged Menu: $draggedMenuId');
+  //   debugPrint('Target Menu: $targetMenuId');
+  //   debugPrint('New Order: $menuIds');
+  // }
+
+
+void _reorderQuickAccessMenu({
+  required String draggedMenuId,
+  required String targetMenuId,
+  required List<MenuEntity> currentMenus,
+}) {
+  // Check login status and edit mode
+  if (!_isLoggedIn ||
+      !_isEditingQuickAccess ||
+      draggedMenuId == targetMenuId) {
+    return;
   }
+
+  final List<String> menuIds = currentMenus
+      .map((menu) => menu.menuId)
+      .toList();
+
+  final int oldIndex = menuIds.indexOf(draggedMenuId);
+  final int newIndex = menuIds.indexOf(targetMenuId);
+
+  if (oldIndex == -1 || newIndex == -1) {
+    return;
+  }
+
+  menuIds.removeAt(oldIndex);
+  menuIds.insert(newIndex, draggedMenuId);
+
+  setState(() {
+    _orderedQuickAccessIds = menuIds;
+  });
+
+  // Save the new order locally.
+  _saveQuickAccessOrder(List<String>.from(menuIds));
+
+  debugPrint('========== QUICK ACCESS REORDER ==========');
+  debugPrint('Dragged Menu: $draggedMenuId');
+  debugPrint('Target Menu: $targetMenuId');
+  debugPrint('New Order: $menuIds');
+}
+
 
   // ============================================================
   // ENABLE / DISABLE EDIT MODE
   // ============================================================
 
-  void _toggleQuickAccessEditMode() {
-    if (!_quickAccessOrderLoaded) return;
 
-    FocusScope.of(context).unfocus();
 
-    _searchController.clear();
 
-    setState(() {
-      _isEditingQuickAccess = !_isEditingQuickAccess;
+  // void _toggleQuickAccessEditMode() {
+  //   if (!_quickAccessOrderLoaded) return;
 
-      _searchText = '';
+  //   FocusScope.of(context).unfocus();
 
-      if (_isEditingQuickAccess) {
-        // Display all Quick Access menus while editing.
-        visibleItemCount = widget.menus.length;
-      } else {
-        // Restore normal More-button behaviour.
-        visibleItemCount = initialItemCount;
-      }
-    });
-  }
+  //   _searchController.clear();
+
+  //   setState(() {
+  //     _isEditingQuickAccess = !_isEditingQuickAccess;
+
+  //     _searchText = '';
+
+  //     if (_isEditingQuickAccess) {
+  //       // Display all Quick Access menus while editing.
+  //       visibleItemCount = widget.menus.length;
+  //     } else {
+  //       // Restore normal More-button behaviour.
+  //       visibleItemCount = initialItemCount;
+  //     }
+  //   });
+  // }
+
+
+
+void _toggleQuickAccessEditMode() {
+
+  // Do not allow guest users to edit
+  if (!_isLoggedIn) return;
+
+  FocusScope.of(context).unfocus();
+
+  _searchController.clear();
+
+  setState(() {
+    _isEditingQuickAccess = !_isEditingQuickAccess;
+
+    _searchText = '';
+
+    if (_isEditingQuickAccess) {
+      visibleItemCount = widget.menus.length;
+    } else {
+      visibleItemCount = initialItemCount;
+    }
+  });
+}
+
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -954,16 +1202,95 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                     // QUICK ACCESS
                     // =====================================================
                     if (visibleActions.isNotEmpty) ...[
+
+
+                      // Row(
+                      //   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      //   children: [
+                      //     _groupTitle('Quick Access'),
+
+                      //     // =====================================================
+                      //     // QUICK ACCESS OPTIONS / EDIT MODE
+                      //     // =====================================================
+                      //     if (_isEditingQuickAccess)
+                      //       // Show Done button during editing
+                      //       TextButton.icon(
+                      //         onPressed: _toggleQuickAccessEditMode,
+                      //         icon: Icon(
+                      //           Icons.check_circle_outline_rounded,
+                      //           size: 18.sp,
+                      //           color: context.appPrimary,
+                      //         ),
+                      //         label: Text(
+                      //           'Done',
+                      //           style: AppTextStyles.button.copyWith(
+                      //             color: context.appPrimary,
+                      //           ),
+                      //         ),
+                      //       )
+                      //     else
+                      //       // Show vertical three-dot popup in normal mode
+                      //       PopupMenuButton<String>(
+                      //         enabled: _quickAccessOrderLoaded,
+
+                      //         tooltip: 'Quick Access Options',
+
+                      //         icon: Icon(
+                      //           Icons.more_vert_rounded,
+                      //           size: 22.sp,
+                      //           color: context.appPrimary,
+                      //         ),
+
+                      //         shape: RoundedRectangleBorder(
+                      //           borderRadius: BorderRadius.circular(14.r),
+                      //         ),
+
+                      //         color: Theme.of(context).cardColor,
+
+                      //         elevation: 5,
+
+                      //         offset: Offset(0, 35.h),
+
+                      //         onSelected: (value) {
+                      //           if (value == 'edit') {
+                      //             _toggleQuickAccessEditMode();
+                      //           }
+                      //         },
+
+                      //         itemBuilder: (context) => [
+                      //           PopupMenuItem<String>(
+                      //             value: 'edit',
+                      //             child: Row(
+                      //               children: [
+                      //                 Icon(
+                      //                   Icons.edit_outlined,
+                      //                   size: 19.sp,
+                      //                   color: context.appPrimary,
+                      //                 ),
+                      //                 SizedBox(width: 12.w),
+                      //                 Text(
+                      //                   'Edit',
+                      //                   style: AppTextStyles.body.copyWith(
+                      //                     color: context.appText,
+                      //                   ),
+                      //                 ),
+                      //               ],
+                      //             ),
+                      //           ),
+                      //         ],
+                      //       ),
+                      //   ],
+                      // ),
+
+
+
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           _groupTitle('Quick Access'),
 
-                          // =====================================================
-                          // QUICK ACCESS OPTIONS / EDIT MODE
-                          // =====================================================
-                          if (_isEditingQuickAccess)
-                            // Show Done button during editing
+                          // Show Done button only for logged-in users
+                          if (_isLoggedIn && _isEditingQuickAccess)
                             TextButton.icon(
                               onPressed: _toggleQuickAccessEditMode,
                               icon: Icon(
@@ -978,8 +1305,9 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                                 ),
                               ),
                             )
-                          else
-                            // Show vertical three-dot popup in normal mode
+
+                          // Show three-dot menu only for logged-in users
+                          else if (_isLoggedIn)
                             PopupMenuButton<String>(
                               enabled: _quickAccessOrderLoaded,
 
@@ -1017,7 +1345,9 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                                         size: 19.sp,
                                         color: context.appPrimary,
                                       ),
+
                                       SizedBox(width: 12.w),
+
                                       Text(
                                         'Edit',
                                         style: AppTextStyles.body.copyWith(
@@ -1031,6 +1361,10 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                             ),
                         ],
                       ),
+
+
+
+
 
                       // ==============================================
                       // DRAG AND DROP INSTRUCTION
@@ -1063,18 +1397,29 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                       // ==============================================
                       // QUICK ACCESS GRID
                       // ==============================================
+                      // _menuGrid(
+                      //   visibleActions,
+                      //   crossAxisCount,
+                      //   showMore: showMoreActions,
+                      //   reorderable:
+                      //       _isEditingQuickAccess && _searchText.isEmpty,
+                      // ),
+
+
                       _menuGrid(
                         visibleActions,
                         crossAxisCount,
                         showMore: showMoreActions,
-                        reorderable:
-                            _isEditingQuickAccess && _searchText.isEmpty,
+
+                        reorderable: _isLoggedIn &&
+                            _isEditingQuickAccess &&
+                            _searchText.isEmpty,
                       ),
+
+
+
                     ],
 
-                    // =====================================================
-                    // REPORTS
-                    // =====================================================
                     // =====================================================
                     // REPORTS
                     // =====================================================
@@ -1162,6 +1507,10 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
                       _menuGrid(filteredInformation, crossAxisCount),
                     ],
                   ],
+
+
+
+
                 );
               },
             ),
@@ -1355,7 +1704,9 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
       context.push('/notVisitDealer');
     } else if (menu.menuId == '18') {
       context.push('/scheme');
-    } else if (menu.menuId == '8') {
+    } 
+
+    else if (menu.menuId == '8') {
       if (status == '1') {
         context.push('/farmers');
       } else if (status == '2') {
@@ -1373,7 +1724,10 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
           onButtonPressed: () => {context.push('/punchIn')},
         );
       }
-    } else if (menu.menuId == '20') {
+    } 
+    
+    
+    else if (menu.menuId == '20') {
       final userData = await SecureStorage.instance.getUserData();
       final userId = userData?['user_id']?.toString();
 
@@ -1505,6 +1859,36 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     else if (menu.menuId == '104') {
       context.push('/fertilizerCalculator');
     } 
+
+    //  else if (menu.menuId == '105') {
+    //   context.push('/runningExpense');
+    // } 
+
+
+
+     else if (menu.menuId == '105') {
+      if (status == '1') {
+        context.push('/runningExpense');
+      } else if (status == '2') {
+        AppDialog.show(
+          context: context,
+          message: "Your Are Not Last Punch Out, Do You Want Continue",
+          onButtonPressed: () => {
+            context.push('/lastPunchOut', extra: widget.punchStat),
+          },
+        );
+      } else {
+        AppDialog.show(
+          context: context,
+          message: "Your Are Not Punch In, Do You Want Continue",
+          onButtonPressed: () => {context.push('/punchIn')},
+        );
+      }
+    } 
+
+
+
+
     
     else if (menu.menuId == '103') {
   context.push(

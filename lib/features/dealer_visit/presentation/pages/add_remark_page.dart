@@ -14,11 +14,10 @@ import 'package:solufine/core/utility/location_util.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:solufine/core/utility/app_image_picker.dart';
+import 'package:solufine/core/utility/cameracapturepage.dart';
 import 'package:intl/intl.dart';
 
 import 'package:solufine/core/di/leave_list_di.dart';
-import 'package:solufine/core/router/app_router.dart';
 import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/theme/app_theme_context.dart';
 import 'package:solufine/core/utility/widgets/custom_appbar.dart';
@@ -34,7 +33,6 @@ import '../bloc/add_dealer_visit_event.dart';
 import '../bloc/add_dealer_visit_state.dart';
 
 import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:characters/characters.dart';
 import 'dart:async';
 
 class AddDealerVisitPage extends StatefulWidget {
@@ -67,17 +65,20 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
   Color get textColor => context.primaryTextColor;
 
   // =====================================================
-  // SPEECH TO TEXT VARIABLES
-  // =====================================================
+// SPEECH TO TEXT VARIABLES
+// =====================================================
 
-  final stt.SpeechToText _speech = stt.SpeechToText();
+final stt.SpeechToText _speech = stt.SpeechToText();
 
-  bool _speechEnabled = false;
-  bool _isListening = false;
-  bool _speechBusy = false;
-  bool _disposed = false;
+bool _speechEnabled = false;
+bool _isListening = false;
+bool _speechBusy = false;
+bool _disposed = false;
 
-  int _voiceSession = 0;
+int _voiceSession = 0;
+
+String _selectedLanguage = 'en_IN';
+String _previousDescription = '';
 
 Timer? _silenceTimer;
 bool _hasSpoken = false;
@@ -85,31 +86,28 @@ bool _isStoppingSpeech = false;
 String _lastRecognizedWords = '';
 static const Duration _silenceDuration =Duration(seconds: 2);
 static const double _speechThreshold = 3.0;
-  String _selectedLanguage = 'en_IN';
-  String _previousDescription = '';
 
-  Timer? _silenceTimer;
-  bool _hasSpoken = false;
-  bool _isStoppingSpeech = false;
-  String _lastRecognizedWords = '';
-  static const Duration _silenceDuration = Duration(seconds: 2);
-  static const double _speechThreshold = 3.0;
+static const int _descriptionLimit = 1000;
 
-  static const int _descriptionLimit = 1000;
+// final Map<String, String> _languages = {
+//   'en_IN': 'English',
+//   'hi_IN': 'हिंदी',
+//   'mr_IN': 'मराठी',
+// };
 
-  // final Map<String, String> _languages = {
-  //   'en_IN': 'English',
-  //   'hi_IN': 'हिंदी',
-  //   'mr_IN': 'मराठी',
-  // };
+final Map<String, String> _languages = {
+  'en_IN': 'English',
 
-  final Map<String, String> _languages = {'en_IN': 'English'};
+};
 
-  //bool get _voiceActive =>_isListening || _speechBusy || _speech.isListening;
-  bool get _voiceActive =>
-      _isListening || _speechBusy || _isStoppingSpeech || _speech.isListening;
+//bool get _voiceActive =>_isListening || _speechBusy || _speech.isListening;
+bool get _voiceActive =>
+    _isListening ||
+    _speechBusy ||
+    _isStoppingSpeech ||
+    _speech.isListening;
 
-  //=====================================================
+ //=====================================================
 
   // ============================================================
   // CONTROLLERS
@@ -258,10 +256,7 @@ bool get _remarkDisabled =>
 
   Future<void> _loadUserId() async {
     final userData = await SecureStorage.instance.getUserData();
-    userId = (userData?['user_id']?.toString() ?? '');
-    print('User99: $userId');
-    // punchVehicleId = userData?['vehicle_type_id']?.toString();
-    if (!mounted || userId == null) return;
+    userId = userData?['user_id']?.toString() ?? '';
   }
 
   // ============================================================
@@ -376,13 +371,6 @@ bool get _remarkDisabled =>
     dealerVisitBloc.add(GetPurposeEvent(""));
   }
 
-  void _getFollowupData() {
-    dealerVisitBloc.add(GetFollowupEvent(""));
-  }
-  // ============================================================
-  // DISPOSE
-  // ============================================================
-
   Future<String> _getStoredLocations() async {
     try {
       final int? parsedUserId = int.tryParse(userId);
@@ -467,175 +455,207 @@ bool get _remarkDisabled =>
   //   super.dispose();
   // }
 
-  @override
+
+ @override
   void dispose() {
-    for (final node in _fieldFocus.values) {
+  for (final node in _fieldFocus.values) {
       node.dispose();
     }
     remarkController.dispose();
 
     dealerVisitBloc.close();
 
-    // For speech to text .
+ // For speech to text .
     _disposed = true;
-    _voiceSession++;
-    // Cancel silence timer.
-    _silenceTimer?.cancel();
-    // Stop microphone.
-    _speech.cancel();
+  _voiceSession++;
+  // Cancel silence timer.
+  _silenceTimer?.cancel();
+  // Stop microphone.
+  _speech.cancel();
 
     super.dispose();
   }
 
-  // =====================================================
-  // INITIALIZE SPEECH RECOGNITION
-  // =====================================================
 
-  Future<bool> _initializeSpeech() async {
-    if (_speechEnabled) return true;
+// =====================================================
+// INITIALIZE SPEECH RECOGNITION
+// =====================================================
 
-    try {
-      _speechEnabled = await _speech.initialize(
-        debugLogging: true,
+Future<bool> _initializeSpeech() async {
+  if (_speechEnabled) return true;
 
-        options: [stt.SpeechToText.androidNoBluetooth],
+  try {
+    _speechEnabled = await _speech.initialize(
+      debugLogging: true,
 
-        onStatus: (status) {
-          debugPrint('SPEECH STATUS: $status');
+      options: [
+        stt.SpeechToText.androidNoBluetooth,
+      ],
 
-          if (!mounted || _disposed) return;
 
-          if (status == 'listening') {
-            setState(() {
-              _isListening = true;
-            });
-          } else if (status == 'done' || status == 'notListening') {
-            _silenceTimer?.cancel();
+      onStatus: (status) {
+        debugPrint('SPEECH STATUS: $status');
 
-            setState(() {
-              _isListening = false;
-            });
+        if (!mounted || _disposed) return;
 
-            debugPrint('LISTENING COMPLETED');
-          }
-        },
+        if (status == 'listening') {
+          setState(() {
+            _isListening = true;
+          });
+        } else if (status == 'done' ||
+            status == 'notListening') {
 
-        onError: (error) {
           _silenceTimer?.cancel();
-
-          debugPrint('SPEECH ERROR: ${error.errorMsg}');
-
-          if (!mounted || _disposed) return;
 
           setState(() {
             _isListening = false;
-            _hasSpoken = false;
           });
 
-          // Keep your existing switch error handling.
-
-          switch (error.errorMsg) {
-            case 'error_no_match':
-              _showMessage('No speech recognized. Please try again.');
-              break;
-
-            case 'error_speech_timeout':
-              _showMessage('No voice detected. Please try again.');
-              break;
-
-            case 'error_permission':
-            case 'error_insufficient_permissions':
-              _showMessage('Please allow microphone permission.');
-              break;
-
-            case 'error_network':
-            case 'error_network_timeout':
-              _showMessage('Please check your internet connection.');
-              break;
-
-            case 'error_language_not_supported':
-            case 'error_language_unavailable':
-              _showMessage('Selected language is not available.');
-              break;
-
-            default:
-              _showMessage('Voice recognition error: ${error.errorMsg}');
-          }
-        },
-      );
-
-      if (!mounted || _disposed) return false;
-
-      if (!_speechEnabled) {
-        _showMessage(
-          'Speech recognition is unavailable. '
-          'Please check microphone permission.',
-        );
-      }
-
-      return _speechEnabled;
-    } catch (e) {
-      debugPrint('SPEECH INITIALIZE ERROR: $e');
-
-      if (mounted && !_disposed) {
-        _showMessage('Unable to initialize voice recognition.');
-      }
-
-      return false;
-    }
-  }
-
-  // =====================================================
-  // GET SUPPORTED LANGUAGE
-  // =====================================================
-
-  Future<String> _getSpeechLocale() async {
-    final requestedLocale = _selectedLanguage.replaceAll('_', '-');
-
-    try {
-      final locales = await _speech.locales();
-
-      debugPrint('====== AVAILABLE LANGUAGES ======');
-
-      for (final locale in locales) {
-        debugPrint('${locale.name}: ${locale.localeId}');
-      }
-
-      debugPrint('=================================');
-
-      // Check if selected language is available.
-      for (final locale in locales) {
-        final availableLocale = locale.localeId.replaceAll('_', '-');
-
-        if (availableLocale.toLowerCase() == requestedLocale.toLowerCase()) {
-          debugPrint('MATCHED LOCALE: ${locale.localeId}');
-
-          return locale.localeId;
+          debugPrint('LISTENING COMPLETED');
         }
-      }
-    } catch (e) {
-      debugPrint('LOCALE FETCH ERROR: $e');
+      },
+
+
+
+onError: (error) {
+  _silenceTimer?.cancel();
+
+  debugPrint(
+    'SPEECH ERROR: ${error.errorMsg}',
+  );
+
+  if (!mounted || _disposed) return;
+
+  setState(() {
+    _isListening = false;
+    _hasSpoken = false;
+  });
+
+  // Keep your existing switch error handling.
+
+        switch (error.errorMsg) {
+          case 'error_no_match':
+            _showMessage(
+              'No speech recognized. Please try again.',
+            );
+            break;
+
+          case 'error_speech_timeout':
+            _showMessage(
+              'No voice detected. Please try again.',
+            );
+            break;
+
+          case 'error_permission':
+          case 'error_insufficient_permissions':
+            _showMessage(
+              'Please allow microphone permission.',
+            );
+            break;
+
+          case 'error_network':
+          case 'error_network_timeout':
+            _showMessage(
+              'Please check your internet connection.',
+            );
+            break;
+
+          case 'error_language_not_supported':
+          case 'error_language_unavailable':
+            _showMessage(
+              'Selected language is not available.',
+            );
+            break;
+
+          default:
+            _showMessage(
+              'Voice recognition error: ${error.errorMsg}',
+            );
+        }
+      },
+    );
+
+    if (!mounted || _disposed) return false;
+
+    if (!_speechEnabled) {
+      _showMessage(
+        'Speech recognition is unavailable. '
+        'Please check microphone permission.',
+      );
     }
 
-    // Attempt selected language directly.
-    debugPrint('FALLBACK LOCALE: $requestedLocale');
+    return _speechEnabled;
+  } catch (e) {
+    debugPrint('SPEECH INITIALIZE ERROR: $e');
 
-    return requestedLocale;
+    if (mounted && !_disposed) {
+      _showMessage(
+        'Unable to initialize voice recognition.',
+      );
+    }
+
+    return false;
+  }
+}
+
+// =====================================================
+// GET SUPPORTED LANGUAGE
+// =====================================================
+
+
+Future<String> _getSpeechLocale() async {
+  final requestedLocale =
+      _selectedLanguage.replaceAll('_', '-');
+
+  try {
+    final locales = await _speech.locales();
+
+    debugPrint('====== AVAILABLE LANGUAGES ======');
+
+    for (final locale in locales) {
+      debugPrint('${locale.name}: ${locale.localeId}');
+    }
+
+    debugPrint('=================================');
+
+    // Check if selected language is available.
+    for (final locale in locales) {
+      final availableLocale =
+          locale.localeId.replaceAll('_', '-');
+
+      if (availableLocale.toLowerCase() ==
+          requestedLocale.toLowerCase()) {
+        debugPrint('MATCHED LOCALE: ${locale.localeId}');
+
+        return locale.localeId;
+      }
+    }
+  } catch (e) {
+    debugPrint('LOCALE FETCH ERROR: $e');
   }
 
-  // =====================================================
-  // START LISTENING
-  // =====================================================
+  // Attempt selected language directly.
+  debugPrint('FALLBACK LOCALE: $requestedLocale');
 
-  Future<void> _startListening() async {
-    if (!mounted ||
-        _disposed ||
-        _voiceActive ||
-        _isSubmitting ||
-        _submissionCompleted ||
-        dealerVisitBloc.state.addLeaveStatus == AddDealerVisitStatus.loading) {
-      return;
-    }
+  return requestedLocale;
+}
+
+// =====================================================
+// START LISTENING
+// =====================================================
+
+Future<void> _startListening() async {
+
+
+if (!mounted ||
+    _disposed ||
+    _voiceActive ||
+    _isSubmitting ||
+    _submissionCompleted ||
+    dealerVisitBloc.state.addLeaveStatus ==
+        AddDealerVisitStatus.loading) {
+  return;
+}
 
 
 
@@ -644,246 +664,256 @@ bool get _remarkDisabled =>
     _showMessage('Maximum 1000 characters allowed.');
     return;
   }
-    if (remarkController.text.characters.length >= _descriptionLimit) {
-      _showMessage('Maximum 1000 characters allowed.');
+
+  FocusScope.of(context).unfocus();
+
+  // Reset previous silence detection.
+  _silenceTimer?.cancel();
+
+  _hasSpoken = false;
+  _isStoppingSpeech = false;
+  _lastRecognizedWords = '';
+
+  setState(() {
+    _speechBusy = true;
+  });
+
+  final session = ++_voiceSession;
+
+  try {
+    final available = await _initializeSpeech();
+
+    if (!mounted || _disposed || !available) {
       return;
     }
 
-    FocusScope.of(context).unfocus();
+    final localeId = await _getSpeechLocale();
 
-    // Reset previous silence detection.
-    _silenceTimer?.cancel();
+    if (!mounted || _disposed) return;
 
-    _hasSpoken = false;
-    _isStoppingSpeech = false;
-    _lastRecognizedWords = '';
+    _previousDescription =
+        remarkController.text.trim();
+
+    debugPrint('SELECTED LANGUAGE: $localeId');
 
     setState(() {
-      _speechBusy = true;
+      _isListening = true;
     });
 
-    final session = ++_voiceSession;
+    await _speech.listen(
+      listenOptions: stt.SpeechListenOptions(
+        localeId: localeId,
+        listenFor: const Duration(seconds: 60),
+        pauseFor: const Duration(seconds: 2),
+        partialResults: true,
+        cancelOnError: true,
+        onDevice: false,
+        listenMode: stt.ListenMode.dictation,
+      ),
 
-    try {
-      final available = await _initializeSpeech();
+      // ==========================================
+      // DETECT MICROPHONE SOUND LEVEL
+      // ==========================================
 
-      if (!mounted || _disposed || !available) {
-        return;
-      }
+      onSoundLevelChange: (level) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession ||
+            _isStoppingSpeech) {
+          return;
+        }
 
-      final localeId = await _getSpeechLocale();
+        debugPrint('SOUND LEVEL: $level');
 
-      if (!mounted || _disposed) return;
-
-      _previousDescription = remarkController.text.trim();
-
-      debugPrint('SELECTED LANGUAGE: $localeId');
-
-      setState(() {
-        _isListening = true;
-      });
-
-      await _speech.listen(
-        listenOptions: stt.SpeechListenOptions(
-          localeId: localeId,
-          listenFor: const Duration(seconds: 60),
-          pauseFor: const Duration(seconds: 2),
-          partialResults: true,
-          cancelOnError: true,
-          onDevice: false,
-          listenMode: stt.ListenMode.dictation,
-        ),
-
-        // ==========================================
-        // DETECT MICROPHONE SOUND LEVEL
-        // ==========================================
-        onSoundLevelChange: (level) {
-          if (!mounted ||
-              _disposed ||
-              session != _voiceSession ||
-              _isStoppingSpeech) {
-            return;
-          }
-
-          debugPrint('SOUND LEVEL: $level');
-
-          // Detect speaking activity.
-          if (level > _speechThreshold) {
-            _hasSpoken = true;
-
-            // Restart timer while user is speaking.
-            _restartSilenceTimer(session);
-          }
-        },
-
-        // ==========================================
-        // SPEECH RECOGNITION RESULT
-        // ==========================================
-        onResult: (result) {
-          if (!mounted || _disposed || session != _voiceSession) {
-            return;
-          }
-
-          final recognizedWords = result.recognizedWords.trim();
-
-          if (recognizedWords.isEmpty) return;
-
+        // Detect speaking activity.
+        if (level > _speechThreshold) {
           _hasSpoken = true;
 
-          // Restart timer only for changed speech results.
-          if (_lastRecognizedWords != recognizedWords) {
-            _lastRecognizedWords = recognizedWords;
+          // Restart timer while user is speaking.
+          _restartSilenceTimer(session);
+        }
+      },
 
-            _restartSilenceTimer(session);
-          }
+      // ==========================================
+      // SPEECH RECOGNITION RESULT
+      // ==========================================
 
-          String updatedText = _previousDescription.isEmpty
-              ? recognizedWords
-              : '$_previousDescription $recognizedWords';
+      onResult: (result) {
+        if (!mounted ||
+            _disposed ||
+            session != _voiceSession) {
+          return;
+        }
 
-          // Maintain maximum 1000 characters.
-          if (updatedText.characters.length > _descriptionLimit) {
-            updatedText = updatedText.characters
-                .take(_descriptionLimit)
-                .toString();
-          }
+        final recognizedWords =
+            result.recognizedWords.trim();
 
-          // Update Description field.
-          // remarkController.value = TextEditingValue(
-          //   text: updatedText,
-          //   selection: TextSelection.collapsed(
-          //     offset: updatedText.length,
-          //   ),
-          // );
+        if (recognizedWords.isEmpty) return;
+
+        _hasSpoken = true;
+
+        // Restart timer only for changed speech results.
+        if (_lastRecognizedWords != recognizedWords) {
+          _lastRecognizedWords = recognizedWords;
+
+          _restartSilenceTimer(session);
+        }
+
+        String updatedText =
+            _previousDescription.isEmpty
+                ? recognizedWords
+                : '$_previousDescription $recognizedWords';
+
+        // Maintain maximum 1000 characters.
+        if (updatedText.characters.length >
+            _descriptionLimit) {
+          updatedText = updatedText.characters
+              .take(_descriptionLimit)
+              .toString();
+        }
+
+        // Update Description field.
+        // remarkController.value = TextEditingValue(
+        //   text: updatedText,
+        //   selection: TextSelection.collapsed(
+        //     offset: updatedText.length,
+        //   ),
+        // );
 
           setState(() {
-            remarkController.value = TextEditingValue(
-              text: updatedText,
-              selection: TextSelection.collapsed(offset: updatedText.length),
-            );
-          });
-
-          debugPrint('SPEECH RESULT RECEIVED');
-
-          // Stop when maximum character limit is reached.
-          if (updatedText.characters.length >= _descriptionLimit) {
-            _stopListening();
-            return;
-          }
-
-          // Stop if final result is received.
-          if (result.finalResult) {
-            _silenceTimer?.cancel();
-
-            debugPrint('FINAL RESULT RECEIVED');
-
-            if (_speech.isListening) {
-              _stopListening();
-            } else if (mounted && !_disposed) {
-              setState(() {
-                _isListening = false;
-              });
-            }
-          }
-        },
-      );
-
-      if (!mounted || _disposed) return;
-
-      setState(() {
-        _isListening = _speech.isListening;
-      });
-    } catch (e) {
-      _silenceTimer?.cancel();
-
-      debugPrint('START LISTENING ERROR: $e');
-
-      if (!mounted || _disposed) return;
-
-      setState(() {
-        _isListening = false;
-      });
-
-      _showMessage('Unable to start voice recognition.');
-    } finally {
-      if (mounted && !_disposed) {
-        setState(() {
-          _speechBusy = false;
+          remarkController.value = TextEditingValue(
+            text: updatedText,
+            selection: TextSelection.collapsed(
+              offset: updatedText.length,
+            ),
+          );
         });
-      }
-    }
-  }
 
-  // =====================================================
-  // AUTOMATIC SILENCE DETECTION
-  // =====================================================
+        debugPrint('SPEECH RESULT RECEIVED');
 
-  void _restartSilenceTimer(int session) {
+        // Stop when maximum character limit is reached.
+        if (updatedText.characters.length >=
+            _descriptionLimit) {
+          _stopListening();
+          return;
+        }
+
+        // Stop if final result is received.
+        if (result.finalResult) {
+          _silenceTimer?.cancel();
+
+          debugPrint('FINAL RESULT RECEIVED');
+
+          if (_speech.isListening) {
+            _stopListening();
+          } else if (mounted && !_disposed) {
+            setState(() {
+              _isListening = false;
+            });
+          }
+        }
+      },
+    );
+
+    if (!mounted || _disposed) return;
+
+    setState(() {
+      _isListening = _speech.isListening;
+    });
+  } catch (e) {
     _silenceTimer?.cancel();
 
-    if (!_hasSpoken || _isStoppingSpeech) return;
+    debugPrint('START LISTENING ERROR: $e');
 
-    _silenceTimer = Timer(_silenceDuration, () async {
-      if (!mounted ||
-          _disposed ||
-          session != _voiceSession ||
-          _isStoppingSpeech) {
-        return;
-      }
+    if (!mounted || _disposed) return;
 
-      if (_isListening || _speech.isListening) {
-        debugPrint('SILENCE DETECTED - AUTO STOP');
-
-        await _stopListening();
-      }
+    setState(() {
+      _isListening = false;
     });
+
+    _showMessage(
+      'Unable to start voice recognition.',
+    );
+  } finally {
+    if (mounted && !_disposed) {
+      setState(() {
+        _speechBusy = false;
+      });
+    }
   }
+}
 
-  // =====================================================
-  // STOP LISTENING
-  // =====================================================
+// =====================================================
+// AUTOMATIC SILENCE DETECTION
+// =====================================================
 
-  Future<void> _stopListening() async {
-    if (_disposed || !mounted || _isStoppingSpeech) {
+void _restartSilenceTimer(int session) {
+  _silenceTimer?.cancel();
+
+  if (!_hasSpoken || _isStoppingSpeech) return;
+
+  _silenceTimer = Timer(_silenceDuration, () async {
+    if (!mounted ||
+        _disposed ||
+        session != _voiceSession ||
+        _isStoppingSpeech) {
       return;
     }
 
-    _isStoppingSpeech = true;
+    if (_isListening || _speech.isListening) {
+      debugPrint('SILENCE DETECTED - AUTO STOP');
 
-    // Cancel automatic silence timer.
-    _silenceTimer?.cancel();
+      await _stopListening();
+    }
+  });
+}
 
-    debugPrint('STOPPING VOICE RECOGNITION');
+// =====================================================
+// STOP LISTENING
+// =====================================================
 
-    setState(() {
-      _speechBusy = true;
-    });
+Future<void> _stopListening() async {
+  if (_disposed ||
+      !mounted ||
+      _isStoppingSpeech) {
+    return;
+  }
+
+  _isStoppingSpeech = true;
+
+  // Cancel automatic silence timer.
+  _silenceTimer?.cancel();
+
+  debugPrint('STOPPING VOICE RECOGNITION');
+
+  setState(() {
+    _speechBusy = true;
+  });
+
+  try {
+    if (_speech.isListening) {
+      await _speech.stop();
+    }
+  } catch (e) {
+    debugPrint('STOP LISTENING ERROR: $e');
 
     try {
-      if (_speech.isListening) {
-        await _speech.stop();
-      }
+      await _speech.cancel();
     } catch (e) {
-      debugPrint('STOP LISTENING ERROR: $e');
-
-      try {
-        await _speech.cancel();
-      } catch (e) {
-        debugPrint('CANCEL SPEECH ERROR: $e');
-      }
-    } finally {
-      _hasSpoken = false;
-      _isStoppingSpeech = false;
-
-      if (mounted && !_disposed) {
-        setState(() {
-          _isListening = false;
-          _speechBusy = false;
-        });
-      }
-
-      debugPrint('VOICE RECOGNITION STOPPED');
+      debugPrint('CANCEL SPEECH ERROR: $e');
     }
+  } finally {
+    _hasSpoken = false;
+    _isStoppingSpeech = false;
+
+    if (mounted && !_disposed) {
+      setState(() {
+        _isListening = false;
+        _speechBusy = false;
+      });
+    }
+
+    debugPrint('VOICE RECOGNITION STOPPED');
   }
 }
 
@@ -920,15 +950,13 @@ bool get _remarkDisabled =>
     return;
   }
 
-  void _changeLanguage(String language) {
-    if (_voiceActive || _disposed) return;
+  _silenceTimer?.cancel();
 
   setState(() {
 
     _selectedLanguage = language;
-    if (_selectedLanguage == language) return;
 
-    _silenceTimer?.cancel();
+    _voiceSession++;
 
     // Preserve existing remark.
     _previousDescription =
@@ -943,22 +971,10 @@ bool get _remarkDisabled =>
     'VOICE LANGUAGE CHANGED: $_selectedLanguage',
   );
 }
-    setState(() {
-      _selectedLanguage = language;
 
-      _voiceSession++;
 
-      remarkController.clear();
+// =====================================================
 
-      _previousDescription = '';
-      _lastRecognizedWords = '';
-      _hasSpoken = false;
-    });
-
-    debugPrint('VOICE LANGUAGE CHANGED: $_selectedLanguage');
-  }
-
-  // =====================================================
 
   // ============================================================
   // DATE PICKER
@@ -1106,7 +1122,7 @@ bool get _remarkDisabled =>
       debugPrint('------------------------------------------');
 
       debugPrint('activityId       : $activityId');
-      debugPrint('dealerImage      : ${imagePath}');
+      debugPrint('dealerImage      : $imagePath');
 
       debugPrint('==========================================');
 
@@ -1309,6 +1325,8 @@ bool get _remarkDisabled =>
               onBackTap: () => Navigator.pop(context),
             ),
 
+
+
             // ====================================================
             // BODY
             // ====================================================
@@ -1377,9 +1395,12 @@ bool get _remarkDisabled =>
                           // ),
 
                           // const SizedBox(height: 7),
+
                           _buildRemarkField(),
 
                           const SizedBox(height: 14),
+
+
 
                           // ======================================
                           // DEALER IMAGE
@@ -1494,106 +1515,6 @@ bool get _remarkDisabled =>
   }
 
   // ============================================================
-  // DEALER HEADER
-  // ============================================================
-
-  Widget _buildDealerHeader() {
-    return Container(
-      width: double.infinity,
-
-      padding: const EdgeInsets.all(12),
-
-      decoration: BoxDecoration(
-        color: context.cardBackgroundColor,
-
-        borderRadius: BorderRadius.circular(14),
-
-        border: Border.all(color: context.borderColor),
-
-        boxShadow: [
-          BoxShadow(
-            color: context.appColors.shadow.withValues(alpha: .025),
-
-            blurRadius: 8,
-
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-
-      child: Row(
-        children: [
-          Container(
-            height: 42,
-            width: 42,
-
-            decoration: BoxDecoration(
-              color: lightGreen,
-
-              borderRadius: BorderRadius.circular(11),
-            ),
-
-            child: Icon(
-              Icons.storefront_rounded,
-
-              color: primaryGreen,
-
-              size: 23,
-            ),
-          ),
-
-          const SizedBox(width: 10),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-
-              children: [
-                Text(
-                  'DEALER',
-
-                  style: AppTextStyles.badge.copyWith(
-                    letterSpacing: .8,
-                    color: context.secondaryTextColor,
-                  ),
-                ),
-
-                const SizedBox(height: 2),
-
-                Text(
-                  widget.dealerName.isEmpty ? 'Dealer' : widget.dealerName,
-
-                  maxLines: 1,
-
-                  overflow: TextOverflow.ellipsis,
-
-                  style: AppTextStyles.labelLarge.copyWith(color: textColor),
-                ),
-              ],
-            ),
-          ),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-
-            decoration: BoxDecoration(
-              color: lightGreen,
-
-              borderRadius: BorderRadius.circular(20),
-            ),
-
-            child: Text(
-              'VISIT',
-
-              style: AppTextStyles.labelSmall.copyWith(color: primaryGreen),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
   // SECTION TITLE
   // ============================================================
 
@@ -1635,7 +1556,7 @@ bool get _remarkDisabled =>
 
           border: Border.all(
             color: selected
-                ? primaryGreen.withOpacity(.35)
+                ? primaryGreen.withValues(alpha: 0.35)
                 : context.borderColor,
           ),
         ),
@@ -2015,8 +1936,8 @@ Future<void> _openRemarkAiAssistant() async {
 
       builder: (sheetContext) {
 
-       
-       
+
+
         // return BlocProvider<RemarkAiBloc>(
 
         //   create: (_) => sl<RemarkAiBloc>(),
@@ -2486,8 +2407,9 @@ Widget _buildRemarkField() {
 
               'Visit Remark',
             ),
+          ),
 
-            const SizedBox(width: 8),
+          const SizedBox(width: 8),
 
           // ==================================================
           // VOICE LANGUAGE DROPDOWN
@@ -2506,7 +2428,7 @@ Widget _buildRemarkField() {
                 alpha: 0.06,
               ),
 
-                borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(10),
 
               border: Border.all(
 
@@ -2514,17 +2436,15 @@ Widget _buildRemarkField() {
                   alpha: 0.25,
                 ),
               ),
+            ),
 
             child: DropdownButtonHideUnderline(
 
               child: DropdownButton<String>(
 
                 value: _selectedLanguage,
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedLanguage,
 
-                  isDense: true,
+                isDense: true,
 
                 dropdownColor:
                     context.cardBackgroundColor,
@@ -2572,41 +2492,13 @@ Widget _buildRemarkField() {
                           _changeLanguage(value);
                         }
                       },
-                  dropdownColor: context.cardBackgroundColor,
-
-                  borderRadius: BorderRadius.circular(12),
-
-                  icon: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: primaryGreen,
-                  ),
-
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
-
-                  items: _languages.entries.map((entry) {
-                    return DropdownMenuItem<String>(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    );
-                  }).toList(),
-
-                  onChanged: disabled
-                      ? null
-                      : (value) {
-                          if (value != null) {
-                            _changeLanguage(value);
-                          }
-                        },
-                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+
+      const SizedBox(height: 8),
 
       // ======================================================
       // REMARK CONTAINER
@@ -2908,124 +2800,6 @@ Widget _buildRemarkField() {
                     ],
                   );
                 },
-        const SizedBox(height: 8),
-
-        // ==========================================
-        // REMARK TEXT FIELD
-        // ==========================================
-        Container(
-          decoration: BoxDecoration(
-            color: context.cardBackgroundColor,
-
-            borderRadius: BorderRadius.circular(11),
-
-            border: Border.all(color: context.borderColor),
-          ),
-
-          child: TextField(
-            key: _fieldKeys['remark'],
-
-            focusNode: _fieldFocus['remark'],
-
-            controller: remarkController,
-
-            minLines: 3,
-            maxLines: 5,
-
-            maxLength: _descriptionLimit,
-
-            readOnly: disabled,
-
-            keyboardType: TextInputType.multiline,
-
-            textCapitalization: TextCapitalization.sentences,
-
-            textAlignVertical: TextAlignVertical.top,
-
-            style: AppTextStyles.input.copyWith(color: textColor),
-
-            decoration: InputDecoration(
-              hintText: 'Enter visit remark...',
-
-              hintStyle: AppTextStyles.inputHint.copyWith(
-                color: context.secondaryTextColor,
-              ),
-
-              prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 11, right: 3, top: 9),
-
-                child: Icon(
-                  Icons.edit_note_rounded,
-                  color: primaryGreen,
-                  size: 21,
-                ),
-              ),
-
-              prefixIconConstraints: const BoxConstraints(minWidth: 40),
-
-              border: InputBorder.none,
-
-              contentPadding: const EdgeInsets.fromLTRB(4, 10, 10, 10),
-
-              // ======================================
-              // MICROPHONE BUTTON - AUTOMATIC STOP
-              // ======================================
-              suffixIcon: Padding(
-                padding: const EdgeInsets.all(7),
-
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-
-                        color: _isListening
-                            ? Colors.red.withValues(alpha: 0.12)
-                            : primaryGreen.withValues(alpha: 0.10),
-
-                        boxShadow: _isListening
-                            ? [
-                                BoxShadow(
-                                  color: Colors.red.withValues(alpha: 0.25),
-                                  blurRadius: 10,
-                                  spreadRadius: 2,
-                                ),
-                              ]
-                            : [],
-                      ),
-
-                      child: IconButton(
-                        tooltip: _isListening
-                            ? 'Listening...'
-                            : 'Start voice typing',
-
-                        // Only start recognition.
-                        // No manual Stop button.
-                        onPressed: disabled ? null : _startListening,
-
-                        icon: _speechBusy
-                            ? SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: primaryGreen,
-                                ),
-                              )
-                            : Icon(
-                                Icons.mic_rounded,
-
-                                size: 23,
-
-                                color: _isListening ? Colors.red : primaryGreen,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ],
@@ -3062,29 +2836,15 @@ Widget _buildRemarkField() {
               alpha: 0.06,
             ),
 
-        // ==========================================
-        // LISTENING STATUS
-        // ==========================================
-        if (_isListening)
-          Container(
-            width: double.infinity,
-
-            margin: const EdgeInsets.only(top: 8, bottom: 5),
-
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-
-            decoration: BoxDecoration(
-              color: Colors.red.withValues(alpha: 0.06),
-
-              borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(10),
 
             border: Border.all(
 
               color: Colors.red.withValues(
                 alpha: 0.20,
               ),
-              border: Border.all(color: Colors.red.withValues(alpha: 0.20)),
             ),
+          ),
 
           child: Row(
 
@@ -3101,16 +2861,8 @@ Widget _buildRemarkField() {
                   color: Colors.red,
 
                   strokeWidth: 2,
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: 15,
-                  height: 15,
-                  child: CircularProgressIndicator(
-                    color: Colors.red,
-                    strokeWidth: 2,
-                  ),
                 ),
+              ),
 
               const SizedBox(width: 9),
 
@@ -3135,95 +2887,18 @@ Widget _buildRemarkField() {
                     fontSize: 12,
 
                     fontWeight: FontWeight.w600,
-                const SizedBox(width: 9),
-
-                Expanded(
-                  child: Text(
-                    _selectedLanguage == 'mr_IN'
-                        ? 'ऐकत आहे... कृपया बोला'
-                        : _selectedLanguage == 'hi_IN'
-                        ? 'सुन रहा है... कृपया बोलिए'
-                        : 'Listening... Please speak',
-
-                    style: const TextStyle(
-                      color: Colors.red,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-      ],
-    );
-  }
+        ),
+    ],
+  );
+}
 
 
-  // ============================================================
-  // LAST REMARKS
-  // ============================================================
 
-  Widget _buildLastRemarks() {
-    return Container(
-      width: double.infinity,
-
-      constraints: const BoxConstraints(maxHeight: 150),
-
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-
-      decoration: BoxDecoration(
-        color: context.cardBackgroundColor,
-
-        borderRadius: BorderRadius.circular(11),
-
-        border: Border.all(color: context.borderColor),
-      ),
-
-      child: ListView.separated(
-        shrinkWrap: true,
-
-        physics: const BouncingScrollPhysics(),
-
-        itemCount: lastRemarks.length,
-
-        separatorBuilder: (_, __) =>
-            Divider(height: 1, color: context.appTheme.inputBackground),
-
-        itemBuilder: (context, index) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-
-              children: [
-                Container(
-                  height: 6,
-                  width: 6,
-
-                  margin: const EdgeInsets.only(top: 5, right: 8),
-
-                  decoration: BoxDecoration(
-                    color: primaryGreen,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-
-                Expanded(
-                  child: Text(
-                    lastRemarks[index],
-
-                    style: AppTextStyles.caption.copyWith(color: textColor),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   // ============================================================
   // IMAGE SECTION
@@ -3244,15 +2919,17 @@ Widget _buildRemarkField() {
             //   alignment: Alignment.center,
             //   gaplessPlayback: false,
             // )
+
             child: Image.file(
               File(imagePath!),
               key: ValueKey(imagePath),
               width: double.infinity,
-              height: 260.h,
+               height: 260.h,
               fit: BoxFit.fitWidth,
               alignment: Alignment.center,
               gaplessPlayback: false,
             ),
+
           ),
 
           Positioned(
@@ -3353,6 +3030,7 @@ Widget _buildRemarkField() {
     );
   }
 
+
   // Future<void> _captureImage() async {
   //   FocusScope.of(context).unfocus();
   //   try {
@@ -3374,188 +3052,220 @@ Widget _buildRemarkField() {
   //   }
   // }
 
-  Future<void> _captureImage() async {
-    FocusScope.of(context).unfocus();
 
-    try {
-      // ============================================================
-      // 1. OPEN DEVICE CAMERA
-      // ============================================================
 
-      final File? originalImage = await AppImagePicker.instance
-          .pickFromCamera();
+Future<void> _captureImage() async {
+  FocusScope.of(context).unfocus();
 
-      if (originalImage == null || !mounted) {
-        return;
-      }
+  try {
+    // ============================================================
+    // 1. OPEN EXISTING CAMERA PAGE - NO CHANGE
+    // ============================================================
 
-      if (!await originalImage.exists()) {
-        throw Exception('Captured image not found');
-      }
+    final String? capturedPath =
+        await Navigator.of(context, rootNavigator: true)
+            .push<String>(
+      MaterialPageRoute(
+        builder: (_) => const CameraCapturePage(),
+      ),
+    );
 
-      final int originalSize = await originalImage.length();
+    if (capturedPath == null || !mounted) {
+      return;
+    }
 
-      debugPrint('========== DEALER PHOTO ==========');
-      debugPrint('ORIGINAL IMAGE: ${originalImage.path}');
+    // ============================================================
+    // 2. READ ORIGINAL CAPTURED IMAGE - NEW
+    // ============================================================
 
-      debugPrint(
-        'ORIGINAL SIZE: '
-        '${(originalSize / 1024).toStringAsFixed(2)} KB',
-      );
+    final File originalImage = File(capturedPath);
 
-      // ============================================================
-      // 3. COMPRESS ORIGINAL IMAGE - NEW
-      // SAME SETTINGS AS PUNCH IN / OUT
-      // ============================================================
+    if (!await originalImage.exists()) {
+      throw Exception('Captured image not found');
+    }
 
-      // final File? compressedImage =
-      //     await ImageCompression.compressImage(
-      //   originalImage,
-      //   maxWidth: 450,
-      //   maxHeight: 450,
-      //   quality: 45,
-      // );
+    final int originalSize = await originalImage.length();
 
-      // File finalImage = originalImage;
+    debugPrint('========== DEALER PHOTO ==========');
+    debugPrint('ORIGINAL IMAGE: ${originalImage.path}');
 
-      // if (compressedImage != null &&
-      //     await compressedImage.exists()) {
-      //   finalImage = compressedImage;
+    debugPrint(
+      'ORIGINAL SIZE: '
+      '${(originalSize / 1024).toStringAsFixed(2)} KB',
+    );
 
-      //   final int compressedSize = await compressedImage.length();
+    // ============================================================
+    // 3. COMPRESS ORIGINAL IMAGE - NEW
+    // SAME SETTINGS AS PUNCH IN / OUT
+    // ============================================================
 
-      //   debugPrint('COMPRESSED IMAGE: ${compressedImage.path}');
+    // final File? compressedImage =
+    //     await ImageCompression.compressImage(
+    //   originalImage,
+    //   maxWidth: 450,
+    //   maxHeight: 450,
+    //   quality: 45,
+    // );
 
-      //   debugPrint(
-      //     'COMPRESSED SIZE: '
-      //     '${(compressedSize / 1024).toStringAsFixed(2)} KB',
-      //   );
-      // } else {
-      //   debugPrint(
-      //     'COMPRESSION FAILED - USING ORIGINAL IMAGE',
-      //   );
-      // }
+    // File finalImage = originalImage;
 
-      final File? compressedImage = await ImageCompression.compressImage(
-        originalImage,
-        maxWidth: 450,
-        maxHeight: 450,
-        quality: 45,
-      );
+    // if (compressedImage != null &&
+    //     await compressedImage.exists()) {
+    //   finalImage = compressedImage;
 
-      File finalImage = originalImage;
+    //   final int compressedSize = await compressedImage.length();
 
-      if (compressedImage != null && await compressedImage.exists()) {
-        finalImage = compressedImage;
-      }
+    //   debugPrint('COMPRESSED IMAGE: ${compressedImage.path}');
 
-      // REMOVE BLACK LEFT AND RIGHT BARS BEFORE GPS STAMP
-      final File croppedImage = await ImageSideCrop.crop(
-        source: finalImage,
-        sidePercent: 0.12,
-      );
+    //   debugPrint(
+    //     'COMPRESSED SIZE: '
+    //     '${(compressedSize / 1024).toStringAsFixed(2)} KB',
+    //   );
+    // } else {
+    //   debugPrint(
+    //     'COMPRESSION FAILED - USING ORIGINAL IMAGE',
+    //   );
+    // }
+
+
+
+         final File? compressedImage = await ImageCompression.compressImage(
+          originalImage,
+          maxWidth: 450,
+          maxHeight: 450,
+          quality: 45,
+        );
+
+        File finalImage = originalImage;
+
+        if (compressedImage != null &&
+            await compressedImage.exists()) {
+          finalImage = compressedImage;
+        }
+
+        // REMOVE BLACK LEFT AND RIGHT BARS BEFORE GPS STAMP
+        final File croppedImage = await ImageSideCrop.crop(
+          source: finalImage,
+          sidePercent: 0.12,
+        );
 
       finalImage = croppedImage;
 
       debugPrint('FINAL CROPPED IMAGE: ${finalImage.path}');
 
-      // ============================================================
-      // 4. GET CURRENT GPS LOCATION - NEW
-      // ============================================================
 
-      final position = await LocationUtil.instance.getCurrentLocation();
 
-      if (position == null) {
-        throw Exception(
-          'Current GPS location unavailable. Enable GPS and retry.',
-        );
-      }
 
-      final String photoLatitude = position.latitude.toStringAsFixed(6);
 
-      final String photoLongitude = position.longitude.toStringAsFixed(6);
 
-      debugPrint('PHOTO LATITUDE: $photoLatitude');
-      debugPrint('PHOTO LONGITUDE: $photoLongitude');
-      debugPrint('PHOTO ACCURACY: ${position.accuracy}');
 
-      // ============================================================
-      // 5. GET GEO ADDRESS - NEW
-      // ============================================================
 
-      String photoAddress = '';
+    // ============================================================
+    // 4. GET CURRENT GPS LOCATION - NEW
+    // ============================================================
 
-      try {
-        photoAddress = await LocationUtil.instance.getAddress(
-          position.latitude,
-          position.longitude,
-        );
-      } catch (e) {
-        debugPrint('GEO ADDRESS ERROR: $e');
-      }
+    final position =
+        await LocationUtil.instance.getCurrentLocation();
 
-      if (photoAddress.trim().isEmpty) {
-        photoAddress = 'Not available';
-      }
-
-      debugPrint('PHOTO GEO ADDRESS: $photoAddress');
-
-      // ============================================================
-      // 6. PRINT LOCATION ON COMPRESSED IMAGE - NEW
-      // ============================================================
-
-      final File gpsStampedImage = await GeoImageStamp.addLocation(
-        imageFile: finalImage,
-        latitude: photoLatitude,
-        longitude: photoLongitude,
-        address: photoAddress,
+    if (position == null) {
+      throw Exception(
+        'Current GPS location unavailable. Enable GPS and retry.',
       );
+    }
 
-      if (!await gpsStampedImage.exists()) {
-        throw Exception('GPS stamped image not created');
-      }
+    final String photoLatitude =
+        position.latitude.toStringAsFixed(6);
 
-      // CHANGED: Use the stamped image for API and preview.
-      finalImage = gpsStampedImage;
+    final String photoLongitude =
+        position.longitude.toStringAsFixed(6);
 
-      // ============================================================
-      // 7. FINAL IMAGE DEBUG LOG
-      // ============================================================
+    debugPrint('PHOTO LATITUDE: $photoLatitude');
+    debugPrint('PHOTO LONGITUDE: $photoLongitude');
+    debugPrint('PHOTO ACCURACY: ${position.accuracy}');
 
-      final int finalSize = await finalImage.length();
+    // ============================================================
+    // 5. GET GEO ADDRESS - NEW
+    // ============================================================
 
-      debugPrint('========== FINAL DEALER IMAGE ==========');
-      debugPrint('IMAGE PATH: ${finalImage.path}');
-      debugPrint(
-        'IMAGE SIZE: '
-        '${(finalSize / 1024).toStringAsFixed(2)} KB',
+    String photoAddress = '';
+
+    try {
+      photoAddress = await LocationUtil.instance.getAddress(
+        position.latitude,
+        position.longitude,
       );
-      debugPrint('LATITUDE: $photoLatitude');
-      debugPrint('LONGITUDE: $photoLongitude');
-      debugPrint('ADDRESS: $photoAddress');
-      debugPrint('========================================');
+    } catch (e) {
+      debugPrint('GEO ADDRESS ERROR: $e');
+    }
 
-      // ============================================================
-      // 8. SAVE IMAGE PATH - EXISTING BEHAVIOR
-      // ============================================================
+    if (photoAddress.trim().isEmpty) {
+      photoAddress = 'Not available';
+    }
 
-      if (!mounted) {
-        return;
-      }
+    debugPrint('PHOTO GEO ADDRESS: $photoAddress');
 
-      setState(() {
-        // Same variable already used by your API event.
-        imagePath = finalImage.path;
-      });
-    } catch (e, stackTrace) {
-      debugPrint('DEALER CAPTURE IMAGE ERROR: $e');
-      debugPrint('$stackTrace');
+    // ============================================================
+    // 6. PRINT LOCATION ON COMPRESSED IMAGE - NEW
+    // ============================================================
 
-      if (mounted) {
-        _showMessage('Unable to prepare GPS photo: $e');
-      }
+    final File gpsStampedImage =
+        await GeoImageStamp.addLocation(
+      imageFile: finalImage,
+      latitude: photoLatitude,
+      longitude: photoLongitude,
+      address: photoAddress,
+    );
+
+    if (!await gpsStampedImage.exists()) {
+      throw Exception('GPS stamped image not created');
+    }
+
+    // CHANGED: Use the stamped image for API and preview.
+    finalImage = gpsStampedImage;
+
+    // ============================================================
+    // 7. FINAL IMAGE DEBUG LOG
+    // ============================================================
+
+    final int finalSize = await finalImage.length();
+
+    debugPrint('========== FINAL DEALER IMAGE ==========');
+    debugPrint('IMAGE PATH: ${finalImage.path}');
+    debugPrint(
+      'IMAGE SIZE: '
+      '${(finalSize / 1024).toStringAsFixed(2)} KB',
+    );
+    debugPrint('LATITUDE: $photoLatitude');
+    debugPrint('LONGITUDE: $photoLongitude');
+    debugPrint('ADDRESS: $photoAddress');
+    debugPrint('========================================');
+
+    // ============================================================
+    // 8. SAVE IMAGE PATH - EXISTING BEHAVIOR
+    // ============================================================
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      // Same variable already used by your API event.
+      imagePath = finalImage.path;
+    });
+
+  } catch (e, stackTrace) {
+    debugPrint('DEALER CAPTURE IMAGE ERROR: $e');
+    debugPrint('$stackTrace');
+
+    if (mounted) {
+      _showMessage('Unable to prepare GPS photo: $e');
     }
   }
+}
+
+
+
+
 
   // ============================================================
   // SUBMIT BUTTON
@@ -3593,7 +3303,7 @@ Widget _buildRemarkField() {
         _aiSheetOpen ||
         _voiceActive ||
         _submissionCompleted? null: _submit,
-        
+
 
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryGreen,
@@ -3755,7 +3465,7 @@ class _FollowupHistoryDialogState extends State<_FollowupHistoryDialog> {
                           parent: BouncingScrollPhysics(),
                         ),
                         itemCount: followups.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final item = followups[index];
 

@@ -47,6 +47,7 @@ import 'package:solufine/core/di/notification_di.dart';
 import 'package:solufine/core/di/place_order_target_di.dart';
 import 'package:solufine/core/di/product_di.dart';
 import 'package:solufine/core/di/remark_ai_di.dart';
+import 'package:solufine/core/di/running_expense_di.dart';
 import 'package:solufine/core/di/sales_return_di.dart';
 import 'package:solufine/core/di/sales_target_di.dart';
 import 'package:solufine/core/di/order_history_di.dart';
@@ -97,6 +98,7 @@ Future<void> initGlobalDi() async {
   await initProductDi();
   await initCollectionListDi();
   await initDealerTargetDi();
+  await initDealerDI();
   await initCropScheduleDi();
   await initMyExpenseFeature();
   await initTeamExpenseFeature();
@@ -141,6 +143,7 @@ await ThemeDI.register(sl);
    await initFertilizerDi();
    await initRemarkAiDi();
    await initCallerIdDi();
+   await initRunningExpenseDi();
 
 }
 

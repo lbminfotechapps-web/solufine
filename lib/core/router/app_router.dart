@@ -36,6 +36,8 @@ import 'package:solufine/features/quiz/presentation/pages/quiz_answer_list.dart'
 import 'package:solufine/features/reports/domain/entities/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/target_summary_page.dart';
+import 'package:solufine/features/running_expense/presentation/bloc/running_expense_list_bloc.dart';
+import 'package:solufine/features/running_expense/presentation/pages/running_expense_list_page.dart';
 import 'package:solufine/features/schedule/domain/entities/schedule_farmer_entity.dart';
 import 'package:flutter/material.dart';
 import 'package:solufine/core/secure_storage/secure_storage.dart';
@@ -249,6 +251,8 @@ class AppRouter {
    static const String scanVisitinCard = '/scanVisitinCard';
 
    static const String fertilizerCalculator = '/fertilizerCalculator';
+ 
+   static const String runningExpense = '/runningExpense';
 
 
 
@@ -407,6 +411,99 @@ GoRoute(
     return BlocProvider<FertilizerBloc>(
       create: (_) => sl<FertilizerBloc>(),
       child: const FertilizerCalculatorPage(),
+    );
+  },
+),
+
+
+
+
+GoRoute(
+  path: runningExpense,
+  name: 'runningExpense',
+
+  builder: (context, state) {
+
+    final extra = state.extra;
+
+    final maxBackdatedDays = extra is Map
+        ? int.tryParse(
+            extra['maxBackdatedDays']?.toString() ?? '0',
+          ) ?? 0
+        : 0;
+
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: SecureStorage.instance.getUserData(),
+
+      builder: (context, snapshot) {
+
+        // LOADING USER DATA
+
+        if (snapshot.connectionState ==
+            ConnectionState.waiting) {
+
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        // STORAGE ERROR
+
+        if (snapshot.hasError) {
+
+          return const Scaffold(
+            body: Center(
+              child: Text('Unable to load user details'),
+            ),
+          );
+        }
+
+        // GET LOGGED-IN USER
+
+        final userData = snapshot.data;
+
+        final String userId =
+            (userData?['user_id'] ?? '')
+                .toString()
+                .trim();
+
+        debugPrint('RUNNING EXPENSE USER ID: $userId');
+
+        // VALIDATE USER SESSION
+
+        if (userId.isEmpty ||
+            userId == '0' ||
+            userId == 'null') {
+
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Running Expense'),
+            ),
+
+            body: const Center(
+              child: Text(
+                'Session expired. Please login again.',
+              ),
+            ),
+          );
+        }
+
+        // OPEN RUNNING EXPENSE LIST PAGE
+
+        return BlocProvider<RunningExpenseListBloc>(
+          create: (_) => sl<RunningExpenseListBloc>(),
+
+          child: RunningExpenseListPage(
+            userId: userId,
+
+            maxBackdatedDays: maxBackdatedDays < 0
+                ? 0
+                : maxBackdatedDays,
+          ),
+        );
+      },
     );
   },
 ),

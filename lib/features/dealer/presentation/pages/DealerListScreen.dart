@@ -1,4 +1,5 @@
 import 'package:solufine/core/caller_id/caller_id_service.dart';
+import 'package:solufine/core/caller_id/caller_id_settings_page.dart';
 import 'package:solufine/core/caller_id/dealer_caller_data.dart';
 
 import 'dealer_dashboard_page.dart';
@@ -54,6 +55,28 @@ class _DealerListScreenState extends State<DealerListScreen> {
   final TextEditingController _searchController = TextEditingController();
   bool _isInitialLoading = true;
   Timer? _searchDebounce;
+  AppLifecycleListener? _callerSetupListener;
+  bool _settingUpCallerId = false;
+
+  Future<void> _enableLiveCallerId() async {
+    if (_settingUpCallerId) return;
+    setState(() => _settingUpCallerId = true);
+    try {
+      final service = sl<CallerIdService>();
+      final ready = service.enabled && service.listenerRunning ||
+          await service.enable();
+      if (!mounted) return;
+      if (!ready) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const CallerIdSettingsPage()),
+        );
+      } else if (!service.isScreeningRoleGranted) {
+        await service.openCallerIdSettings();
+      }
+    } finally {
+      if (mounted) setState(() => _settingUpCallerId = false);
+    }
+  }
 
   String _searchText = '';
   String? _currentLatitude;
@@ -64,6 +87,11 @@ class _DealerListScreenState extends State<DealerListScreen> {
   @override
   void initState() {
     super.initState();
+    if (CallerIdService.isAndroid) {
+      _callerSetupListener = AppLifecycleListener(onResume: () {
+        if (mounted) setState(() {});
+      });
+    }
 
     _loadDealers(searchKey: '', startLimit: 0, isLoadMore: false);
 
@@ -263,6 +291,7 @@ class _DealerListScreenState extends State<DealerListScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
+    _callerSetupListener?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -591,12 +620,33 @@ class _DealerListScreenState extends State<DealerListScreen> {
         backgroundColor: context.backgroundColor,
         appBar: CustomAppBar(
           title: 'Dealer List',
+          action: CallerIdService.isAndroid
+              ? IconButton(
+                  tooltip: 'Smart Caller ID',
+                  icon: const Icon(Icons.phone_in_talk_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CallerIdSettingsPage(),
+                    ),
+                  ),
+                )
+              : null,
           showBackButton: true,
           onBackTap: () => context.go('/home'),
         ),
 
         body: Column(
           children: [
+            if (CallerIdService.isAndroid &&
+                sl.isRegistered<CallerIdService>() &&
+                (!sl<CallerIdService>().enabled ||
+                    !sl<CallerIdService>().listenerRunning ||
+                    !sl<CallerIdService>().isScreeningRoleGranted))
+              TextButton.icon(
+                onPressed: _settingUpCallerId ? null : _enableLiveCallerId,
+                icon: const Icon(Icons.phone_in_talk_outlined),
+                label: const Text('Enable Caller ID for incoming and outgoing calls'),
+              ),
             _buildSearchBar(),
             _buildLocationRow(),
 
@@ -686,7 +736,9 @@ class _DealerListScreenState extends State<DealerListScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-
+                       
+                       
+                       
                         // child: Row(
                         //   children: [
                         //     Expanded(
@@ -700,6 +752,8 @@ class _DealerListScreenState extends State<DealerListScreen> {
                         //         ),
                         //       ),
                         //     ),
+
+                            
 
                         //     Container(
                         //       padding: const EdgeInsets.symmetric(
@@ -721,97 +775,99 @@ class _DealerListScreenState extends State<DealerListScreen> {
                         //     ),
                         //   ],
                         // ),
-                        child: Row(
-                          children: [
-                            // EXISTING TITLE
-                            Expanded(
-                              child: Text(
-                                _searchText.isEmpty
-                                    ? 'Your dealers'
-                                    : 'Search results',
-                                style: AppTextStyles.sectionTitle.copyWith(
-                                  letterSpacing: -0.4,
-                                  color: context.primaryTextColor,
-                                ),
+
+
+                      child: Row(
+                        children: [
+                          // EXISTING TITLE
+                          Expanded(
+                            child: Text(
+                              _searchText.isEmpty
+                                  ? 'Your dealers'
+                                  : 'Search results',
+                              style: AppTextStyles.sectionTitle.copyWith(
+                                letterSpacing: -0.4,
+                                color: context.primaryTextColor,
+                              ),
+                            ),
+                          ),
+
+                          // EXISTING DEALER COUNT
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.primaryColor.withValues(
+                                alpha: 0.08,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${dealers.length}',
+                              style: AppTextStyles.buttonSmall.copyWith(
+                                color: context.primaryColor,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(width: 8),
+
+                          // ==========================================
+                          // NEW: FUTURE DEALER BUTTON
+                          // ==========================================
+
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final dealer = await context
+                                  .pushNamed<FutureDealerEntity>('futureDealer');
+                              if (!context.mounted || dealer == null) return;
+
+                              context.pushNamed('dealrFollowUpAdd', extra: dealer);
+                            },
+
+                            icon: const Icon(
+                              Icons.storefront_outlined,
+                              size: 16,
+                            ),
+
+                            label: Text(
+                              'Future Dealer',
+                              style: AppTextStyles.buttonSmall.copyWith(
+                                color: Colors.white,
                               ),
                             ),
 
-                            // EXISTING DEALER COUNT
-                            Container(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: context.primaryColor,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+
+                              minimumSize: const Size(0, 34),
+
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
-                                vertical: 5,
+                                vertical: 8,
                               ),
-                              decoration: BoxDecoration(
-                                color: context.primaryColor.withValues(
-                                  alpha: 0.08,
-                                ),
+
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+                              shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: Text(
-                                '${dealers.length}',
-                                style: AppTextStyles.buttonSmall.copyWith(
-                                  color: context.primaryColor,
-                                ),
-                              ),
                             ),
+                          ),
 
-                            const SizedBox(width: 8),
+                          // ==========================================
+                          // END FUTURE DEALER BUTTON
+                          // ==========================================
+                        ],
+                      ),
 
-                            // ==========================================
-                            // NEW: FUTURE DEALER BUTTON
-                            // ==========================================
-                            ElevatedButton.icon(
-                              onPressed: () async {
-                                final dealer = await context
-                                    .pushNamed<FutureDealerEntity>(
-                                      'futureDealer',
-                                    );
-                                if (!context.mounted || dealer == null) return;
+                        
 
-                                context.pushNamed(
-                                  'dealrFollowUpAdd',
-                                  extra: dealer,
-                                );
-                              },
 
-                              icon: const Icon(
-                                Icons.storefront_outlined,
-                                size: 16,
-                              ),
-
-                              label: Text(
-                                'Future Dealer',
-                                style: AppTextStyles.buttonSmall.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: context.primaryColor,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-
-                                minimumSize: const Size(0, 34),
-
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                            ),
-
-                            // ==========================================
-                            // END FUTURE DEALER BUTTON
-                            // ==========================================
-                          ],
-                        ),
                       ),
                       Expanded(
                         child: dealers.isEmpty
@@ -1422,7 +1478,6 @@ Future<void> _handleDealerCall(
   CallerIdService? callerService;
 
   Object? preparedCallToken;
-
   // ==========================================================
   // 3. SAVE SELECTED DEALER BEFORE OPENING DIALER
   // ==========================================================
@@ -1461,9 +1516,6 @@ Future<void> _handleDealerCall(
               'Selected from Dealer List. '
               'Confirm this was the dealer you called.',
         );
-
-        // IMPORTANT:
-        // Save selected dealer before launching call.
 
         preparedCallToken =
             await callerService.prepareDealerCall(
@@ -1580,18 +1632,7 @@ Future<void> _handleDealerCall(
     );
   }
 
-  // ==========================================================
-  // 7. AFTER CALL DISCONNECTION
-  // ==========================================================
 
-  // CallerIdService automatically:
-  //
-  // 1. Detects call started.
-  // 2. Associates selected dealer with call session.
-  // 3. Detects call disconnected.
-  // 4. Displays registered dealer dialog for confirmation.
-  //
-  // Do not manually open dialog from this function.
 }
 
 
@@ -1711,6 +1752,7 @@ Future<void> _handleDealerCall(
               padding: EdgeInsets.symmetric(vertical: 5),
               child: Divider(height: 1, color: context.borderColor),
             ),
+
 
             Row(
               children: [
@@ -1976,22 +2018,22 @@ Future<void> _handleDealerCall(
                         Icons.menu_book_outlined,
                       ),
                     ),
-                    // Padding(
-                    //   padding: const EdgeInsets.symmetric(vertical: 12),
-                    //   child: VerticalDivider(
-                    //     width: 1,
-                    //     thickness: 1,
-                    //     color: context.borderColor,
-                    //   ),
-                    // ),
-                    // Expanded(
-                    //   child: _reportAction(
-                    //     context,
-                    //     'Outstanding',
-                    //     'outstanding',
-                    //     Icons.account_balance_wallet_outlined,
-                    //   ),
-                    // ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: context.borderColor,
+                      ),
+                    ),
+                    Expanded(
+                      child: _reportAction(
+                        context,
+                        'Outstanding',
+                        'outstanding',
+                        Icons.account_balance_wallet_outlined,
+                      ),
+                    ),
                   ],
                 ),
               ),
