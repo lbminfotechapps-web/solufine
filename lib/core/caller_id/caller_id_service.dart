@@ -363,51 +363,54 @@ class CallerIdService with WidgetsBindingObserver {
   // PERMISSIONS
   // ==========================================================
 
-  Future<bool> requestPermissions() async {
-    if (!isAndroid) return false;
-
+  // Android may deliver a permission result before the activity resumes.
+  Future<bool> _waitForForeground() async {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      return true;
+    }
+    final resumed = Completer<void>();
+    final listener = AppLifecycleListener(onResume: () {
+      if (!resumed.isCompleted) resumed.complete();
+    });
     try {
-      final phone =
-          await Permission.phone.request();
-
-      if (!phone.isGranted) {
-
-        debugPrint(
-          '[CALLER ID] Phone permission denied',
-        );
-
-        return false;
-      }
-
-      final contacts =
-          await Permission.contacts.request();
-
-      debugPrint(
-        '[CALLER ID] Contacts permission: '
-        '${contacts.isGranted}',
-      );
-
-      await Permission.notification.request();
-
-      if (!await FlutterOverlayWindow
-          .isPermissionGranted()) {
-
-        await FlutterOverlayWindow.requestPermission();
-      }
-
-      return await FlutterOverlayWindow
-          .isPermissionGranted();
-
-    } catch (error) {
-
-      debugPrint(
-        '[CALLER ID] Permission error: $error',
-      );
-
+      await resumed.future.timeout(const Duration(seconds: 15));
+      return true;
+    } on TimeoutException {
+      debugPrint('[CALLER ID] Waiting for foreground timed out');
       return false;
+    } finally {
+      listener.dispose();
     }
   }
 
+  Future<bool> requestPermissions() async {
+    if (!isAndroid || !await _waitForForeground()) return false;
+    try {
+      for (final permission in [
+        Permission.phone,
+        Permission.contacts,
+        Permission.notification,
+      ]) {
+        if (await permission.isGranted) continue;
+        final status = await permission.request();
+        if (!await _waitForForeground()) return false;
+        if (permission == Permission.phone && !status.isGranted) {
+          debugPrint('[CALLER ID] Phone permission denied');
+          return false;
+        }
+      }
+      if (!await FlutterOverlayWindow.isPermissionGranted()) {
+        await FlutterOverlayWindow.requestPermission();
+        if (!await _waitForForeground()) return false;
+      }
+      final granted = await FlutterOverlayWindow.isPermissionGranted();
+      debugPrint('[CALLER ID] Overlay permission granted: $granted');
+      return granted;
+    } catch (error) {
+      debugPrint('[CALLER ID] Permission error: $error');
+      return false;
+    }
+  }
   // ==========================================================
   // ENABLE CALLER ID
   // ==========================================================
@@ -435,7 +438,9 @@ class CallerIdService with WidgetsBindingObserver {
 
     _registerLifecycleObserver();
 
-    return await _start();
+    final enabled = await _prefs.getBool(CallerStorageKeys.enabled);
+    if (_stopping || enabled != true) return false;
+    return _start();
   }
 
   // ==========================================================
@@ -474,7 +479,17 @@ class CallerIdService with WidgetsBindingObserver {
   // START NATIVE MONITORING
   // ==========================================================
 
-  Future<bool> _start() async {
+  // Setup and the resume observer may both start monitoring after permission
+  // settings close. Both callers must receive the same startup result.
+  Future<bool>? _startFuture;
+
+  Future<bool> _start() {
+    return _startFuture ??= _startMonitoring().whenComplete(() {
+      _startFuture = null;
+    });
+  }
+
+  Future<bool> _startMonitoring() async {
     if (!isAndroid || _starting || _stopping) {
       return false;
     }
@@ -737,8 +752,9 @@ class CallerIdService with WidgetsBindingObserver {
   Future<void> openCallerIdSettings() async {
     if (!isAndroid) return;
 
-    // Open system settings instead of depending on
-    // the previous plugin screening service.
+    if (isScreeningRoleGranted || _screening.requestRole()) return;
+
+    // Fall back to default apps when Android cannot launch the role prompt.
 
     const intent = AndroidIntent(
       action:
@@ -1297,34 +1313,20 @@ class CallerIdService with WidgetsBindingObserver {
         );
 
       } else if (selected != null) {
-
-        // Existing outgoing Dealer List fallback.
-        // Caller identity still requires employee confirmation.
-
-        _caller = DealerCallerData(
-          status: DealerCallerStatus.registered,
-
-          dealerId: selected.dealerId,
-
-          shopName: selected.shopName,
-
-          dealerName: selected.dealerName,
-
-          mobile: selected.mobile,
-
-          address: selected.address,
-
-          lastCall: selected.lastCall,
-
-          lastVisit: selected.lastVisit,
-
-          direction: 'outgoing',
-
-          message:
-              'Selected from Dealer List. '
-              'Confirm this was the dealer you called.',
+        // Android may omit the outgoing number. Verify the selected dealer
+        // separately and keep the confirmation prompt for this case.
+        _loading = true;
+        _caller = selected;
+        unawaited(
+          _lookupDuringCall(
+            mobile: normalizeDealerMobile(selected.mobile),
+            direction: 'outgoing',
+            sessionOwner: _owner,
+            generation: _callGeneration,
+            revision: revision,
+            selected: selected,
+          ),
         );
-
       } else {
 
         // Never classify missing number as New Dealer.
@@ -1362,6 +1364,7 @@ class CallerIdService with WidgetsBindingObserver {
     required String sessionOwner,
     required int generation,
     required int revision,
+    DealerCallerData? selected,
   }) async {
     DealerCallerData caller;
 
@@ -1384,6 +1387,18 @@ class CallerIdService with WidgetsBindingObserver {
       );
 
       caller = result.caller;
+      if (selected != null && caller.isRegistered) {
+        if (caller.dealerId.trim() != selected.dealerId.trim() ||
+            normalizeDealerMobile(caller.mobile) != mobile) {
+          caller = DealerCallerData(
+            status: DealerCallerStatus.lookupFailed,
+            mobile: mobile,
+            direction: direction,
+          );
+        } else {
+          caller = selected;
+        }
+      }
 
       debugPrint(
         '[DEALER LOOKUP] API result: '
@@ -1638,38 +1653,10 @@ Future<void> _renderCurrent() async {
 
   final mobile = normalizeDealerMobile(caller.mobile);
 
-  final selectedButUnverified = caller.message.startsWith(
-    'Selected from Dealer List.',
-  );
-
-  // if (mobile.isEmpty ||
-  //     _numberConflict ||
-  //     _loading ||
-  //     !caller.isRegistered ||
-  //     selectedButUnverified) {
-
-  //   debugPrint(
-  //     '[CALLER ID] Dialog skipped: ${caller.status.name}',
-  //   );
-
-  //   await _clearDisplayed();
-
-  //   return;
-  // }
-
-
-if (mobile.isEmpty ||
-    _numberConflict ||
-    _loading ||
-    !caller.isRegistered ||
-    selectedButUnverified) {
-
-  await _clearDisplayed();
-
-  return;
-}
-
-
+  if (mobile.isEmpty || _numberConflict || _loading || !caller.isRegistered) {
+    await _clearDisplayed();
+    return;
+  }
   // ==========================================================
   // REGISTERED DEALER FOUND
   // ==========================================================

@@ -19,7 +19,6 @@ import 'package:solufine/core/secure_storage/secure_storage.dart';
 import 'package:solufine/core/utility/app_image_picker.dart';
 import 'package:solufine/core/utility/appdialog.dart';
 import 'package:solufine/core/utility/device_info_util.dart';
-import 'package:solufine/core/utility/geo_image_stamp.dart';
 import 'package:solufine/core/utility/geo_image_stamp_new.dart';
 import 'package:solufine/core/utility/image_compression.dart';
 import 'package:solufine/core/utility/image_side_crop.dart';
@@ -34,7 +33,6 @@ import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acce
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acess_bloc.dart';
 
 import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:characters/characters.dart';
 import 'dart:async';
 
 
@@ -111,6 +109,12 @@ class _PunchOutScreenState extends State<PunchOutScreen> {
   final TextEditingController closingKmController = TextEditingController();
 
   final TextEditingController routeController = TextEditingController();
+  bool _routeEdited = false;
+
+  double? get _recordedOpeningKm {
+    final km = double.tryParse(openingKmController.text.trim());
+    return km != null && km.isFinite && km > 0 ? km : null;
+  }
 
   final TextEditingController remarkController = TextEditingController();
 
@@ -187,7 +191,7 @@ bool get _voiceActive =>
 
     getUserId();
 
-    openingKmController.text = widget.punchStat?.startingKm?.trim() ?? '';
+    openingKmController.text = widget.punchStat?.startingKm.trim() ?? '';
 
     _loadVehicleTypes();
   }
@@ -440,7 +444,15 @@ VehicleTypeEntity? _getMatchedVehicle(
     setState(() {
       vehicleController.text = vehicle.vehicleType;
 
-      routeController.text = vehicle.todaysRoute;
+      if (!_routeEdited) {
+        final route = vehicle.todaysRoute.trim();
+        final opening = _recordedOpeningKm;
+        final duplicatesKm = opening != null && double.tryParse(route) == opening;
+        final suggestedRoute = duplicatesKm ? '' : route;
+        if (routeController.text != suggestedRoute) {
+          routeController.text = suggestedRoute;
+        }
+      }
     });
 
     debugPrint('Matched Vehicle: ${vehicle.vehicleType}');
@@ -3300,7 +3312,8 @@ bool _showKmFields(QuickAccessState state) {
 
   final kmStatus = vehicle.openingClosingKm.trim();
 
-  final bool show = kmStatus != '0';
+  // A recorded opening reading needs a closing reading even if the flag changed.
+  final bool show = kmStatus != '0' || _recordedOpeningKm != null;
 
   debugPrint('======================================');
   debugPrint('VEHICLE ID: ${vehicle.vehicleTypeId}');
@@ -3582,6 +3595,9 @@ bool _showKmFields(QuickAccessState state) {
 
       enabled: enabled,
 
+      onChanged: controller == routeController
+          ? (_) => _routeEdited = true
+          : null,
       validator: validator,
     );
   }

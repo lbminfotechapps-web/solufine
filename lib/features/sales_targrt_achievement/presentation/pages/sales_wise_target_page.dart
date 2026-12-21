@@ -1,3 +1,4 @@
+import '../widgets/sales_group_tile.dart';
 import 'package:solufine/core/di/sales_target_di.dart';
 import 'package:solufine/core/router/app_router.dart';
 import 'package:solufine/core/secure_storage/secure_storage.dart';
@@ -439,10 +440,6 @@ class _SalesWiseTargetPageState extends State<SalesWiseTargetPage> {
     return BlocBuilder<SalesTargetBloc, SalesTargetState>(
       bloc: productGroupsBloc,
       builder: (context, state) {
-        final totalPoints = state.argetwisepoint.fold<double>(
-          0,
-          (total, group) => total + group.groupPointsValue,
-        );
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.all(12),
@@ -470,7 +467,7 @@ class _SalesWiseTargetPageState extends State<SalesWiseTargetPage> {
                           ),
                         ),
                         Text(
-                          'Group-wise point details',
+                          'Tap a group for the amount breakdown',
                           style: TextStyle(
                             fontSize: 11,
                             color: context.secondaryTextColor,
@@ -479,14 +476,6 @@ class _SalesWiseTargetPageState extends State<SalesWiseTargetPage> {
                       ],
                     ),
                   ),
-                  // if (state.targetStatus == SalesTargetStatus.success)
-                  //   Text(
-                  //     '${_formatGroupPoints(totalPoints)} Pts',
-                  //     style: TextStyle(
-                  //       color: primaryGreen,
-                  //       fontWeight: FontWeight.w800,
-                  //     ),
-                  //   ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -514,49 +503,9 @@ class _SalesWiseTargetPageState extends State<SalesWiseTargetPage> {
                 )
               else
                 ...state.argetwisepoint.map(
-                  (group) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: context.appTheme.inputBackground,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: context.borderColor),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              group.groupType,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.primaryColor.withValues(
-                                alpha: 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${_formatGroupPoints(double.tryParse(group.pointAssign.toString()) ?? 0.0)} Amt - ${_formatGroupPoints(double.tryParse(group.groupPointsValue.toString()) ?? 0.0)} pts',
-                              style: TextStyle(
-                                color: primaryGreen,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  (group) => SalesGroupTile(
+                    key: ValueKey((selectedTargetId, group.productGroupId, group.groupType)),
+                    group: group,
                   ),
                 ),
             ],
@@ -564,143 +513,6 @@ class _SalesWiseTargetPageState extends State<SalesWiseTargetPage> {
         );
       },
     );
-  }
-
-  // Widget _buildProductGroups() {
-  //   return BlocBuilder<SelfTargetBloc, SelfTargetState>(
-  //     bloc: productGroupsBloc,
-  //     builder: (context, state) {
-  //       final totalPoints = state.groups.fold<double>(
-  //         0,
-  //         (total, group) => total + group.groupPointsValue,
-  //       );
-  //       return Container(
-  //         width: double.infinity,
-  //         padding: const EdgeInsets.all(12),
-  //         decoration: BoxDecoration(
-  //           color: context.cardBackgroundColor,
-  //           borderRadius: BorderRadius.circular(16),
-  //           border: Border.all(color: context.borderColor),
-  //         ),
-  //         child: Column(
-  //           crossAxisAlignment: CrossAxisAlignment.start,
-  //           children: [
-  //             Row(
-  //               children: [
-  //                 Icon(Icons.category_rounded, color: primaryGreen),
-  //                 const SizedBox(width: 9),
-  //                 Expanded(
-  //                   child: Column(
-  //                     crossAxisAlignment: CrossAxisAlignment.start,
-  //                     children: [
-  //                       Text(
-  //                         'Product Groups',
-  //                         style: TextStyle(
-  //                           fontSize: 14,
-  //                           fontWeight: FontWeight.w800,
-  //                         ),
-  //                       ),
-  //                       Text(
-  //                         'Group-wise point details',
-  //                         style: TextStyle(fontSize: 11, color: context.secondaryTextColor),
-  //                       ),
-  //                     ],
-  //                   ),
-  //                 ),
-  //                 if (state.status == SelfTargetStatus.success)
-  //                   Text(
-  //                     '${_formatGroupPoints(totalPoints)} Amt/Pts',
-  //                     style: TextStyle(
-  //                       color: primaryGreen,
-  //                       fontWeight: FontWeight.w800,
-  //                     ),
-  //                   ),
-  //               ],
-  //             ),
-  //             const SizedBox(height: 12),
-  //             if (state.status == SelfTargetStatus.initial ||
-  //                 state.status == SelfTargetStatus.loading)
-  //               const Padding(
-  //                 padding: EdgeInsets.all(20),
-  //                 child: Center(child: CustomLoader()),
-  //               )
-  //             else if (state.status == SelfTargetStatus.failure)
-  //               Column(
-  //                 children: [
-  //                   Text(
-  //                     state.message.isEmpty
-  //                         ? 'Unable to load product groups'
-  //                         : state.message,
-  //                   ),
-  //                   TextButton.icon(
-  //                     onPressed: () =>
-  //                         productGroupsBloc.add(const GetSelfTargetEvent()),
-  //                     icon: const Icon(Icons.refresh),
-  //                     label: const Text('Retry'),
-  //                   ),
-  //                 ],
-  //               )
-  //             else if (state.groups.isEmpty)
-  //               const Padding(
-  //                 padding: EdgeInsets.symmetric(vertical: 16),
-  //                 child: Center(child: Text('No product groups available')),
-  //               )
-  //             else
-  //               ...state.groups.map(
-  //                 (group) => Padding(
-  //                   padding: const EdgeInsets.only(bottom: 6),
-  //                   child: Container(
-  //                     padding: const EdgeInsets.all(12),
-  //                     decoration: BoxDecoration(
-  //                       color: context.appTheme.inputBackground,
-  //                       borderRadius: BorderRadius.circular(12),
-  //                       border: Border.all(color: context.borderColor),
-  //                     ),
-  //                     child: Row(
-  //                       children: [
-  //                         Expanded(
-  //                           child: Text(
-  //                             group.groupType,
-  //                             style: const TextStyle(
-  //                               fontSize: 13,
-  //                               fontWeight: FontWeight.w700,
-  //                             ),
-  //                           ),
-  //                         ),
-  //                         const SizedBox(width: 12),
-  //                         Container(
-  //                           padding: const EdgeInsets.symmetric(
-  //                             horizontal: 10,
-  //                             vertical: 6,
-  //                           ),
-  //                           decoration: BoxDecoration(
-  //                             color: context.primaryColor.withValues(alpha: 0.08),
-  //                             borderRadius: BorderRadius.circular(10),
-  //                           ),
-  //                           child: Text(
-  //                             '${_formatGroupPoints(group.groupPointsValue)} Amt/Pts',
-  //                             style: TextStyle(
-  //                               color: primaryGreen,
-  //                               fontWeight: FontWeight.w800,
-  //                             ),
-  //                           ),
-  //                         ),
-  //                       ],
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ),
-  //           ],
-  //         ),
-  //       );
-  //     },
-  //   );
-  // }
-
-  String _formatGroupPoints(double value) {
-    return value == value.truncateToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
   }
 
   Widget _buildSummaryCards(dynamic target) {

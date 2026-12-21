@@ -274,6 +274,8 @@ class _CallerIdSettingsPageState
 
           if (!_service.isScreeningRoleGranted) {
 
+            await _service.openCallerIdSettings();
+            if (!mounted) return;
             _showMessage(
               'Phone listener enabled. '
               'Please grant the Caller ID role.',

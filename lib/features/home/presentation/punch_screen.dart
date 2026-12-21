@@ -30,7 +30,6 @@ import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_acce
 import 'package:solufine/features/home/presentation/quick_aceess_bloc/quick_access_state.dart';
 
 import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:characters/characters.dart';
 import 'dart:async';
 
 
@@ -1369,18 +1368,6 @@ if (isLoading ||
 
         debugPrint('WEB NETWORK ERROR: $e');
         debugPrint('STACK TRACE: $stackTrace');
-  Future<void> _captureImage() async {
-    try {
-      // ============================================================
-      // 1. CAPTURE ORIGINAL IMAGE
-      // ============================================================
-
-      final File? originalImage = await AppImagePicker.instance
-          .pickFromCamera();
-
-      if (originalImage == null) {
-        return;
-      }
 
         networkInfo = '';
       }
@@ -1614,8 +1601,7 @@ if (isLoading ||
     // NEW: FINAL IMAGE VALIDATION
     // =======================================================================
 
-    if (startingImageBase64 == null ||
-        startingImageBase64.isEmpty) {
+    if (startingImageBase64.isEmpty) {
 
       throw Exception(
         'Unable to prepare verification image',
@@ -2851,7 +2837,7 @@ if (isLoading ||
                 debugPrint('======================================');
               }
 
-              if (!mounted) return;
+              if (!mounted || !context.mounted) return;
 
               // ==========================================================
               // DISPLAY SUCCESS DIALOG ON ALL PLATFORMS

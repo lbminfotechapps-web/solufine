@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'caller_id_service.dart';
 import 'caller_id_lifecycle.dart';
+import 'caller_id_settings_page.dart';
+import 'caller_screening_callback.dart' show CallerStorageKeys;
 
 class CallerIdAutoSetup {
   CallerIdAutoSetup._();
@@ -38,12 +40,18 @@ class CallerIdAutoSetup {
         return;
       }
 
-      final setupShown = await prefs.getBool(
-        'solufine_caller_setup_shown',
-      ) ?? false;
-
-      if (setupShown || !context.mounted) return;
-
+      // Older builds marked setup shown before Android finished granting
+      // permissions. A missing enabled value is not a completed setup.
+      const declinedKey = 'solufine_caller_setup_declined';
+      final declined = await prefs.getBool(declinedKey) ?? false;
+      final saved = await prefs.getBool(CallerStorageKeys.enabled);
+      if (!context.mounted || saved == false || declined) return;
+      if (saved == true) {
+        if (!service.enabled || !service.isScreeningRoleGranted) {
+          _showSetupHelp(context, service);
+        }
+        return;
+      }
       // One-time employee consent.
       final accepted = await showDialog<bool>(
         context: context,
@@ -75,9 +83,9 @@ class CallerIdAutoSetup {
 
             content: const Text(
               'Enable automatic dealer identification '
-              'after phone calls.\n\n'
-              'Solufine requires phone, caller ID '
-              'and floating window permissions.',
+              'during incoming and outgoing calls.\n\n'
+              'Allow phone access and display over other apps. '
+              'Then select Solufine as your Caller ID and spam app.',
               textAlign: TextAlign.center,
             ),
 
@@ -110,17 +118,15 @@ class CallerIdAutoSetup {
 
       if (accepted == null) return;
 
-      await prefs.setBool(
-        'solufine_caller_setup_shown',
-        true,
-      );
-
-      if (accepted != true) return;
+      if (!accepted) {
+        await prefs.setBool(declinedKey, true);
+        return;
+      }
 
       final enabled = await service.enable();
-
       if (!enabled) {
         debugPrint('[CALLER AUTO] Enable failed');
+        if (context.mounted) _showSetupHelp(context, service);
         return;
       }
 
@@ -137,5 +143,30 @@ class CallerIdAutoSetup {
     } finally {
       _initializing = false;
     }
+  }
+
+  static void _showSetupHelp(BuildContext context, CallerIdService service) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(service.enabled
+            ? 'Select Solufine as your Caller ID and spam app.'
+            : 'Caller ID could not start. Check phone and overlay access.'),
+        action: SnackBarAction(
+          label: 'Set up',
+          onPressed: () async {
+            if (!context.mounted) return;
+            if (service.enabled) {
+              await service.openCallerIdSettings();
+            } else {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CallerIdSettingsPage(),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
 }

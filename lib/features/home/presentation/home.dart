@@ -310,38 +310,22 @@ void initState() {
   _loadUserData();
 
 
+  // Only one permission flow should own the foreground at a time.
   WidgetsBinding.instance.addPostFrameCallback((_) async {
-  if (!mounted) return;
-
-  await CallerIdAutoSetup.initialize(
-    context: context,
-    router: GoRouter.of(context),
-  );
-});
-
-  // ==================================================
-  // ANDROID DEVELOPER OPTIONS CHECK
-  // ==================================================
-
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (!mounted) return;
-
-    if (kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android) {
-      return;
+    if (!mounted || !_isMobilePlatform) return;
+    if (CallerIdService.isAndroid) {
+      final enabled = await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
+      if (!mounted) return;
+      if (enabled) await showDeveloperOptionWarning();
     }
-
-    final isEnabled =
-        await DeveloperOptionsChecker
-            .isDeveloperOptionsEnabled();
-
     if (!mounted) return;
-
-    if (isEnabled) {
-      await showDeveloperOptionWarning();
-    }
+    await _checkLocationAndGps();
+    if (!mounted || !CallerIdService.isAndroid) return;
+    await CallerIdAutoSetup.initialize(
+      context: context,
+      router: GoRouter.of(context),
+    );
   });
-
   // ==================================================
   // UPDATED: MOBILE APP BAR TIMER ONLY
   // ==================================================
@@ -361,19 +345,7 @@ void initState() {
     );
   }
 
-  // ==================================================
-  // UPDATED: NATIVE MOBILE LOCATION PERMISSION
-  // ==================================================
 
-  if (_isMobilePlatform) {
-
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-
-      if (!mounted) return;
-
-      await _checkLocationAndGps();
-    });
-  }
 }  
 
 
@@ -835,35 +807,22 @@ Future<PermissionStatus> _locationPermissionStatus({
   //if (kIsWeb) return; // NEW
   if (!_isMobilePlatform) return; // UPDATED
 
-  await showDialog<void>(
+  final accepted = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) {
-      return LocationPermissionDialog(
-        onUseLocation: () async {
-          Navigator.of(dialogContext).pop();
-
-          final PermissionStatus result =
-              await _locationPermissionStatus(
-            request: true,
-          );
-
-          debugPrint(
-            'LOCATION PERMISSION RESULT = $result',
-          );
-
-          if (!mounted) return;
-
-          if (result.isGranted || result.isLimited) {
-            await _checkGpsService();
-          } else if (result.isPermanentlyDenied ||
-              result.isRestricted) {
-            await _showLocationSettingsDialog();
-          }
-        },
-      );
-    },
+    builder: (dialogContext) => LocationPermissionDialog(
+      onUseLocation: () async => Navigator.of(dialogContext).pop(true),
+    ),
   );
+  if (!mounted || accepted != true) return;
+
+  final result = await _locationPermissionStatus(request: true);
+  if (!mounted) return;
+  if (result.isGranted || result.isLimited) {
+    await _checkGpsService();
+  } else if (result.isPermanentlyDenied || result.isRestricted) {
+    await _showLocationSettingsDialog();
+  }
 }
 
 

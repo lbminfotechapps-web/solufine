@@ -1,50 +1,50 @@
 class ApiClient {
-  //  //=========================== For Local ===================================================================================
-  //   static const String baseUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/mobileapi/Mobile_app_for_businessplus_kotlin_new";
-  //   static const String imageBaseUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/uploads/";
-  //   static const String imageGalleryUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/uploads/gallery/";
-  //   static const String imageCropscheduleUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/uploads/crop_schedule/";
-  //   static const String imageEmployeeActivityReportUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/uploads/selfie/";
-  //   static const String imageExpensetUrl =
-  //       "http://192.168.1.253:85/solufine_agritech/uploads/Expense_Images/";
-  //   static const String dsiImageBaseUrl = '${imageBaseUrl}dsi_img/';
-  //   static const String advertisementImageBaseUrl =
-  //       'http://192.168.1.253:85/solufine_agritech/uploads/advertisement/';
-  //   static const String employeeImageBaseUrl =
-  //       'http://192.168.1.253:85/solufine_agritech/uploads/employee/';
-  //   static const String baseUrlForAssignTask =
-  //       'http://192.168.1.253:85/solufine_agritech/uploads/Task_img/';
-
-  //=========================== For Live ===================================================================================
+   //=========================== For Local ===================================================================================
     static const String baseUrl =
-        "https://agroaicrm.com/solufine_agritech/mobileapi/Mobile_app_for_businessplus_kotlin_new";
+        "http://192.168.1.253:85/solufine_agritech/mobileapi/Mobile_app_for_businessplus_kotlin_new";
     static const String imageBaseUrl =
-        "https://agroaicrm.com/solufine_agritech/uploads/";
-
-    static const String dsiImageBaseUrl = '${imageBaseUrl}dsi_img/';
-
-    static const String advertisementImageBaseUrl =
-        'https://agroaicrm.com/solufine_agritech/uploads/advertisement/';
-
-    static const String employeeImageBaseUrl =
-        'https://agroaicrm.com/solufine_agritech/uploads/employee/';
-
+        "http://192.168.1.253:85/solufine_agritech/uploads/";
     static const String imageGalleryUrl =
-        "https://agroaicrm.com/solufine_agritech/uploads/gallery/";
+        "http://192.168.1.253:85/solufine_agritech/uploads/gallery/";
     static const String imageCropscheduleUrl =
-        "https://agroaicrm.com/solufine_agritech/uploads/crop_schedule/";
+        "http://192.168.1.253:85/solufine_agritech/uploads/crop_schedule/";
     static const String imageEmployeeActivityReportUrl =
-        "https://agroaicrm.com/solufine_agritech/uploads/selfie/";
+        "http://192.168.1.253:85/solufine_agritech/uploads/selfie/";
     static const String imageExpensetUrl =
-        "https://agroaicrm.com/solufine_agritech/uploads/Expense_Images/";
-
+        "http://192.168.1.253:85/solufine_agritech/uploads/Expense_Images/";
+    static const String dsiImageBaseUrl = '${imageBaseUrl}dsi_img/';
+    static const String advertisementImageBaseUrl =
+        'http://192.168.1.253:85/solufine_agritech/uploads/advertisement/';
+    static const String employeeImageBaseUrl =
+        'http://192.168.1.253:85/solufine_agritech/uploads/employee/';
     static const String baseUrlForAssignTask =
-        'https://agroaicrm.com/solufine_agritech/uploads/Task_img/';
+        'http://192.168.1.253:85/solufine_agritech/uploads/Task_img/';
+
+  // //=========================== For Live ===================================================================================
+  //   static const String baseUrl =
+  //       "https://agroaicrm.com/solufine_agritech/mobileapi/Mobile_app_for_businessplus_kotlin_new";
+  //   static const String imageBaseUrl =
+  //       "https://agroaicrm.com/solufine_agritech/uploads/";
+
+  //   static const String dsiImageBaseUrl = '${imageBaseUrl}dsi_img/';
+
+  //   static const String advertisementImageBaseUrl =
+  //       'https://agroaicrm.com/solufine_agritech/uploads/advertisement/';
+
+  //   static const String employeeImageBaseUrl =
+  //       'https://agroaicrm.com/solufine_agritech/uploads/employee/';
+
+  //   static const String imageGalleryUrl =
+  //       "https://agroaicrm.com/solufine_agritech/uploads/gallery/";
+  //   static const String imageCropscheduleUrl =
+  //       "https://agroaicrm.com/solufine_agritech/uploads/crop_schedule/";
+  //   static const String imageEmployeeActivityReportUrl =
+  //       "https://agroaicrm.com/solufine_agritech/uploads/selfie/";
+  //   static const String imageExpensetUrl =
+  //       "https://agroaicrm.com/solufine_agritech/uploads/Expense_Images/";
+
+  //   static const String baseUrlForAssignTask =
+  //       'https://agroaicrm.com/solufine_agritech/uploads/Task_img/';
 
 //   static const String baseUrl =
 //       "https://agroaicrm.com/lbm_fineagro/mobileapi/Mobile_app_for_businessplus_kotlin_new";
@@ -287,6 +287,12 @@ class ApiClient {
   static const String getdiseaseproducts = "/getdiseaseproducts";
 
   // static const String getFutureDealers ='https://YOUR_DOMAIN/index.php/api/nearby-dealers';
-  static const String getFutureDealers =
-      'https://places.googleapis.com/v1/places:searchText';
+  static const String getFutureDealers ='https://places.googleapis.com/v1/places:searchText';
+
+
+// NEW RUNNING EXPENSE CATEGORY API
+static const String getRunningExpenseCategoryParameters ='/getRunningExpenseCategoryParameters'; 
+static const String addExpenseCategoryDetails ='/add_expense_category_details';
+static const String getMyEmployeeExpenseCategoryList ='/getMyEmployeeExpenseCategoryList';
+static const String updateExpenseCategory ='/update_expense_category';
 }

@@ -6,6 +6,9 @@ class TargetGroupModel extends TargetGroupEntity {
     required super.productGroupId,
     required super.groupPoints,
     required super.pointAssign,
+    super.dispatchAmount,
+    super.returnAmount,
+    super.deductionAmount,
   });
 
   factory TargetGroupModel.fromJson(Map<String, dynamic> json) {
@@ -16,6 +19,9 @@ class TargetGroupModel extends TargetGroupEntity {
 
       groupPoints: json['fld_group_points']?.toString() ?? '0',
       pointAssign: json['fld_group_points_assign']?.toString() ?? '0',
+      dispatchAmount: json['fld_dispatch_amt']?.toString() ?? '',
+      returnAmount: json['fld_return_amt']?.toString() ?? '',
+      deductionAmount: json['fld_deduction_amt']?.toString() ?? '',
     );
   }
 
