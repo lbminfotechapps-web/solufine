@@ -32,6 +32,7 @@ import 'package:solufine/features/assigntask/presentation/pages/assigned_task_li
 import 'package:solufine/features/marketing/other_activity_near_dealer/presentation/pages/dealer_activity_page.dart';
 import 'package:solufine/features/marketing/success_story/presentation/bloc/success_story_bloc.dart';
 import 'package:solufine/features/marketing/success_story/presentation/pages/success_story_page.dart';
+import 'package:solufine/features/plant_doctor_gemini/presentation/pages/plant_doctor_gemini_page.dart';
 import 'package:solufine/features/quiz/presentation/pages/quiz_answer_list.dart';
 import 'package:solufine/features/reports/domain/entities/product_analysis_report.dart';
 import 'package:solufine/features/reports/presentation/pages/product_analysis_report.dart';
@@ -927,14 +928,22 @@ GoRoute(
         },
       ),
 
-      GoRoute(
-        path: AppRouter.plantDoctor,
+      // GoRoute(
+      //   path: AppRouter.plantDoctor,
+      //   name: 'plantDoctor',
+      //   builder: (context, state) {
+      //     return BlocProvider(
+      //       create: (_) => sl<PlantDoctorBloc>(),
+      //       child: const PlantDoctorPage(),
+      //     );
+      //   },
+      // ),
+       GoRoute(
+        path: plantDoctor,
         name: 'plantDoctor',
         builder: (context, state) {
-          return BlocProvider(
-            create: (_) => sl<PlantDoctorBloc>(),
-            child: const PlantDoctorPage(),
-          );
+          final dealerDetails = "";
+          return PlantDoctorGeminiPage(apiKey:dealerDetails ,);
         },
       ),
 
@@ -980,7 +989,7 @@ GoRoute(
           );
         },
       ),
-      // ADD / EDIT CONSULTANT DOCTOR
+      
       // GoRoute(
       //   path: AppRouter.consultantDoctorForm,
       //   name: 'consultantDoctorForm',
@@ -1006,7 +1015,7 @@ GoRoute(
       //     );
       //   },
       // ),
-
+// ADD / EDIT CONSULTANT DOCTOR
       // ADD / EDIT CONSULTANT DOCTOR
       GoRoute(
         path: AppRouter.consultantDoctorForm,

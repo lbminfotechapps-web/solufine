@@ -375,6 +375,8 @@ dependencies:
 # dependency_overrides:
 #   flutter_background_service_android:
 #     path: third_party/flutter_background_service_android
+  workmanager: ^0.10.11
+  
 
 # ==============================================================
 # DEVELOPMENT DEPENDENCIES
