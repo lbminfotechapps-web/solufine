@@ -2351,7 +2351,7 @@ Future<void> _handleDealerCall(
                       child: _reportAction(
                         context,
                         'Ledger',
-                        'leader',
+                        'ledger',
                         Icons.menu_book_outlined,
                       ),
                     ),
