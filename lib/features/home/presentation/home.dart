@@ -1,6 +1,11 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solufine/core/caller_id/caller_id_auto_setup.dart';
 import 'package:solufine/core/caller_id/caller_id_service.dart';
 import 'package:solufine/core/di/fertilizer_di.dart';
+import 'package:solufine/core/location_tracking/background_location_service.dart';
+import 'package:solufine/core/services/nearby_dealer/dealer_unlock_bridge.dart';
+import 'package:solufine/core/services/nearby_dealer/nearby_dealer_background_service.dart';
+//import 'package:solufine/core/services/nearby_dealer/nearby_dealer_service.dart';
 import 'package:solufine/core/voice_form/presentation/pages/voice_provider_test_page.dart';
 
 import 'package:solufine/features/fertilizer_calculator/presentation/fertilizer_bloc.dart';
@@ -77,6 +82,14 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
 
 
+
+bool _dealerServiceStarting = false;
+bool _dealerPermissionFlowReady = false;
+bool get _isAndroidPlatform =>
+    !kIsWeb &&
+    defaultTargetPlatform == TargetPlatform.android;
+
+
   // NEW START
   bool get _isMobilePlatform =>
       !kIsWeb &&
@@ -123,6 +136,494 @@ class _HomeState extends State<Home> {
       ),
     );
   }
+
+
+
+// ============================================================
+// SETUP NEARBY DEALER NATIVE OVERLAY
+// ============================================================
+
+Future<void> _setupDealerOverlay(
+  String userId,
+) async {
+
+  if (!mounted ||
+      !_isAndroidPlatform ||
+      userId.isEmpty ||
+      userId == '0') {
+
+    return;
+  }
+
+  final preferences =
+      await SharedPreferences.getInstance();
+
+  final preferenceKey =
+      DealerUnlockBridgeForNearByDealer.choiceKey(userId);
+
+  final savedChoice =
+      preferences.getBool(preferenceKey);
+
+  // DO NOT DISPLAY CONSENT AGAIN IF DECLINED
+
+  if (savedChoice == false) {
+    return;
+  }
+
+  // ==============================================
+  // ASK EMPLOYEE ONE TIME
+  // ==============================================
+
+  if (savedChoice == null) {
+
+    if (!mounted) return;
+
+    final accepted = await showDialog<bool>(
+
+      context: context,
+
+      barrierDismissible: false,
+
+      builder: (dialogContext) {
+
+        return AlertDialog(
+
+          shape: RoundedRectangleBorder(
+            borderRadius:
+                BorderRadius.circular(24),
+          ),
+
+          icon: const Icon(
+
+            Icons.notifications_active_outlined,
+
+            size: 42,
+
+            color: Color(0xFF087E53),
+          ),
+
+          title: const Text(
+
+            'Nearby Dealer Alerts',
+
+            textAlign: TextAlign.center,
+          ),
+
+          content: const Text(
+
+            'Allow nearby dealer alerts to appear '
+            'when you unlock your phone, even '
+            'when Solufine is not open.',
+
+            textAlign: TextAlign.center,
+          ),
+
+          actions: [
+
+            TextButton(
+
+              onPressed: () {
+
+                Navigator.pop(
+                  dialogContext,
+                  false,
+                );
+              },
+
+              child: const Text(
+                'Not Now',
+              ),
+            ),
+
+            FilledButton(
+
+              style: FilledButton.styleFrom(
+
+                backgroundColor:
+                    const Color(0xFF087E53),
+              ),
+
+              onPressed: () {
+
+                Navigator.pop(
+                  dialogContext,
+                  true,
+                );
+              },
+
+              child: const Text(
+                'Enable',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (accepted == null) return;
+
+    await preferences.setBool(
+      preferenceKey,
+      accepted,
+    );
+
+    if (!accepted) return;
+  }
+
+  // ==============================================
+  // VERIFY LOGIN USER
+  // ==============================================
+
+  final userData =
+      await SecureStorage.instance.getUserData();
+
+  final currentUserId =
+      userData?['user_id']?.toString();
+
+  if (!mounted || currentUserId != userId) {
+
+    return;
+  }
+
+  // ==============================================
+  // DO NOT REPEATEDLY OPEN PERMISSION SETTINGS
+  // ==============================================
+
+  // if (savedChoice == true) {
+
+  //   final hasPermission =
+  //       await DealerUnlockBridgeForNearByDealer
+  //           .hasPermission();
+
+  //   if (!hasPermission) {
+
+  //     debugPrint(
+  //       'NEARBY DEALER: Overlay permission denied',
+  //     );
+
+  //     return;
+  //   }
+  // }
+
+
+  if (savedChoice == true) {
+
+  final hasPermission =
+      await DealerUnlockBridgeForNearByDealer
+          .hasPermission();
+
+  if (!mounted) return;
+
+  if (!hasPermission) {
+
+    final retry = await showDialog<bool>(
+
+      context: context,
+
+      builder: (dialogContext) {
+
+        return AlertDialog(
+
+          title: const Text(
+            'Dealer Overlay Permission',
+          ),
+
+          content: const Text(
+            'Enable Appear on top permission to display '
+            'nearby dealer alerts when Solufine is '
+            'minimized or not open.',
+          ),
+
+          actions: [
+
+            TextButton(
+
+              onPressed: () {
+
+                Navigator.pop(dialogContext, false);
+              },
+
+              child: const Text('NOT NOW'),
+            ),
+
+            FilledButton(
+
+              onPressed: () {
+
+                Navigator.pop(dialogContext, true);
+              },
+
+              child: const Text('ENABLE'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || retry != true) {
+      return;
+    }
+  }
+}
+
+// Revalidate session after permission dialog.
+
+final latestUserData =
+    await SecureStorage.instance.getUserData();
+
+if (!mounted ||
+    latestUserData?['user_id']?.toString() != userId) {
+
+  return;
+}
+
+  // ==============================================
+  // ENABLE NATIVE DEALER OVERLAY
+  // ==============================================
+
+  final enabled =
+      await DealerUnlockBridgeForNearByDealer
+          .enableOverlay(userId);
+
+  debugPrint(
+    'NEARBY DEALER OVERLAY ENABLE REQUEST: '
+    '$enabled',
+  );
+}
+
+
+
+// Future<void> _startNearbyDealerService() async {
+
+//   if (!mounted ||
+//       !_isAndroidPlatform ||
+//       !_dealerPermissionFlowReady ||
+//       _dealerServiceStarting) {
+//     return;
+//   }
+
+//   final userId = _userId;
+
+//   if (userId == null ||
+//       userId.isEmpty ||
+//       userId == '0') {
+
+//     debugPrint(
+//       'NEARBY DEALER: Login user not available',
+//     );
+
+//     return;
+//   }
+
+//   _dealerServiceStarting = true;
+
+//   try {
+
+//     // VERIFY CURRENT LOGIN SESSION
+
+//     final userData =
+//         await SecureStorage.instance.getUserData();
+
+//     final currentUserId =
+//         userData?['user_id']?.toString();
+
+//     if (!mounted || currentUserId != userId) {
+//       return;
+//     }
+
+//     // START AUTOMATIC BACKGROUND MONITORING
+
+//     final started =
+//         await NearbyDealerBackgroundService.start(
+//       userId,
+//     );
+
+//     debugPrint(
+//       'NEARBY DEALER SERVICE STARTED: $started',
+//     );
+
+//   } catch (e, stackTrace) {
+
+//     debugPrint(
+//       'NEARBY DEALER START ERROR: $e',
+//     );
+
+//     debugPrintStack(
+//       stackTrace: stackTrace,
+//     );
+
+//   } finally {
+
+//     _dealerServiceStarting = false;
+//   }
+// }
+
+
+Future<void> _startNearbyDealerService() async {
+
+  if (
+    !mounted ||
+    !_isAndroidPlatform ||
+    !_dealerPermissionFlowReady ||
+    _dealerServiceStarting
+  ) {
+
+    return;
+  }
+
+  final userId =
+      _userId?.trim();
+
+  if (
+    userId == null ||
+    userId.isEmpty ||
+    userId == '0'
+  ) {
+
+    debugPrint(
+      '[DEALER HOME] LOGIN USER NOT AVAILABLE',
+    );
+
+    return;
+  }
+
+  _dealerServiceStarting = true;
+
+  try {
+
+    debugPrint(
+      '========================================',
+    );
+
+    debugPrint(
+      '[DEALER HOME] STARTING DEALER MONITORING',
+    );
+
+    debugPrint(
+      '========================================',
+    );
+
+    // ==========================================
+    // STEP 1: VERIFY CURRENT LOGIN USER
+    // ==========================================
+
+    final userData =
+        await SecureStorage.instance
+            .getUserData();
+
+    final currentUserId =
+        userData?['user_id']?.toString();
+
+    if (
+      !mounted ||
+      currentUserId != userId
+    ) {
+
+      debugPrint(
+        '[DEALER HOME] LOGIN SESSION CHANGED',
+      );
+
+      return;
+    }
+
+    // ==========================================
+    // Complete the account prompt before the first dealer dialog can cover it.
+    await _setupDealerOverlay(userId);
+    if (!mounted || _userId?.trim() != userId) return;
+    final session = await SecureStorage.instance.getUserData();
+    if (!mounted || session?['user_id']?.toString() != userId) return;
+
+    // STEP 2: ENABLE DEALER MONITORING
+    // ==========================================
+
+    final monitoringEnabled =
+        await NearbyDealerBackgroundService.start(
+      userId,
+    );
+
+    debugPrint(
+      '[DEALER HOME] MONITORING ENABLED: '
+      '$monitoringEnabled',
+    );
+
+    if (
+      !monitoringEnabled ||
+      !mounted
+    ) {
+
+      return;
+    }
+
+    // Recheck login after permission requests.
+
+    final updatedUserData =
+        await SecureStorage.instance
+            .getUserData();
+
+    if (
+      !mounted ||
+      updatedUserData?['user_id']?.toString() != userId
+    ) {
+
+      return;
+    }
+
+    // ==========================================
+    // STEP 3: START ACTUAL FOREGROUND SERVICE
+    //
+    // THIS WAS MISSING IN PREVIOUS IMPLEMENTATION
+    // ==========================================
+
+    final serviceStarted =
+        await BackgroundLocationService
+            .startForDealer(
+
+      userId: userId,
+    );
+
+    debugPrint(
+      '[DEALER HOME] FOREGROUND SERVICE REQUEST: '
+      '$serviceStarted',
+    );
+
+    if (
+      !serviceStarted ||
+      !mounted
+    ) {
+
+      return;
+    }
+
+    // ==========================================
+    // STEP 4: REQUEST INITIAL DEALER CHECK
+    // ==========================================
+
+    await NearbyDealerBackgroundService.checkNow();
+
+    // ==========================================
+    // STEP 6: VERIFY SERVICE STATUS
+    // ==========================================
+
+    await BackgroundLocationService
+        .checkServiceStatus();
+
+  } catch (error, stackTrace) {
+
+    debugPrint(
+      '[DEALER HOME] SERVICE START ERROR: $error',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+
+  } finally {
+
+    _dealerServiceStarting = false;
+  }
+}
+
+
 
   Future<void> _selectToDate() async {
     final pickedDate = await showDatePicker(
@@ -226,74 +727,67 @@ class _HomeState extends State<Home> {
 
 
 
-    // @override
-    // void initState() {
-    //   super.initState();
-
-    //   // ============================================================
-    //   // AUTH LISTENER
-    //   // ============================================================
-
-    //   _authProvider = sl<AuthProvider>();
-
-    //   _authProvider.addListener(_onAuthChanged);
-
-    //   TabRefresh.home.addListener(_onTabRefresh);
-
-    //   _loadUserData();
-
-    //   // ============================================================
-    //   // DEVELOPER OPTIONS CHECK
-    //   // ============================================================
-
-    //   WidgetsBinding.instance.addPostFrameCallback((_) async {
-    //     if (!mounted) return;
-
-    //     // NEW START
-    //     if (kIsWeb ||
-    //         defaultTargetPlatform != TargetPlatform.android) {
-    //       return;
-    //     }
-    //     // NEW END
-
-    //     final isEnabled =
-    //         await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
-
-    //     if (!mounted) return;
-
-    //     if (isEnabled) {
-    //       await showDeveloperOptionWarning();
-    //     }
-    //   });
-
-    //   // ============================================================
-    //   // APP BAR USER/APP NAME SWITCH
-    //   // ============================================================
-
-    //   _appBarTimer = Timer.periodic(
-    //     const Duration(seconds: 4),
-    //     (timer) {
-    //       if (!mounted) return;
-
-    //       setState(() {
-    //         _showUserInfo = !_showUserInfo;
-    //       });
-    //     },
-    //   );
-
-    //   // ============================================================
-    //   // LOCATION PERMISSION
-    //   // ============================================================
-
-    //   WidgetsBinding.instance.addPostFrameCallback((_) async {
-    //     if (!mounted) return;
-
-    //     await _checkLocationAndGps();
-    //   });
-    // }
 
 
-   @override
+// @override
+// void initState() {
+//   super.initState();
+
+//   // ==================================================
+//   // EXISTING AUTH LISTENER
+//   // ==================================================
+
+//   _authProvider = sl<AuthProvider>();
+
+//   _authProvider.addListener(_onAuthChanged);
+
+//   TabRefresh.home.addListener(_onTabRefresh);
+
+//   _loadUserData();
+
+
+//   // Only one permission flow should own the foreground at a time.
+//   WidgetsBinding.instance.addPostFrameCallback((_) async {
+//     if (!mounted || !_isMobilePlatform) return;
+//     if (CallerIdService.isAndroid) {
+//       final enabled = await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
+//       if (!mounted) return;
+//       if (enabled) await showDeveloperOptionWarning();
+//     }
+//     if (!mounted) return;
+//     await _checkLocationAndGps();
+//     if (!mounted || !CallerIdService.isAndroid) return;
+//     await CallerIdAutoSetup.initialize(
+//       context: context,
+//       router: GoRouter.of(context),
+//     );
+//   });
+//   // ==================================================
+//   // UPDATED: MOBILE APP BAR TIMER ONLY
+//   // ==================================================
+
+//   if (_isMobilePlatform) {
+
+//     _appBarTimer = Timer.periodic(
+//       const Duration(seconds: 4),
+//       (timer) {
+
+//         if (!mounted) return;
+
+//         setState(() {
+//           _showUserInfo = !_showUserInfo;
+//         });
+//       },
+//     );
+//   }
+
+
+// }  
+
+
+
+
+@override
 void initState() {
   super.initState();
 
@@ -307,33 +801,88 @@ void initState() {
 
   TabRefresh.home.addListener(_onTabRefresh);
 
-  _loadUserData();
-
-
-  // Only one permission flow should own the foreground at a time.
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (!mounted || !_isMobilePlatform) return;
-    if (CallerIdService.isAndroid) {
-      final enabled = await DeveloperOptionsChecker.isDeveloperOptionsEnabled();
-      if (!mounted) return;
-      if (enabled) await showDeveloperOptionWarning();
-    }
-    if (!mounted) return;
-    await _checkLocationAndGps();
-    if (!mounted || !CallerIdService.isAndroid) return;
-    await CallerIdAutoSetup.initialize(
-      context: context,
-      router: GoRouter.of(context),
-    );
-  });
   // ==================================================
-  // UPDATED: MOBILE APP BAR TIMER ONLY
+  // LOAD LOGIN USER DATA
+  // ==================================================
+
+  final userDataReady = _loadUserData();
+
+  // ==================================================
+  // INITIALIZE APPLICATION SERVICES
+  // ==================================================
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+
+    if (!mounted || !_isMobilePlatform) return;
+
+    // ==================================================
+    // EXISTING DEVELOPER OPTIONS CHECK
+    // ==================================================
+
+    if (CallerIdService.isAndroid) {
+
+      final enabled =
+          await DeveloperOptionsChecker
+              .isDeveloperOptionsEnabled();
+
+      if (!mounted) return;
+
+      if (enabled) {
+
+        await showDeveloperOptionWarning();
+      }
+    }
+
+    if (!mounted) return;
+
+    // ==================================================
+    // EXISTING GPS AND LOCATION PERMISSION
+    // ==================================================
+
+    await _checkLocationAndGps();
+
+    if (!mounted) return;
+
+    // ==================================================
+    // EXISTING CALLER ID SERVICE
+    // ==================================================
+
+    if (CallerIdService.isAndroid) {
+
+      await CallerIdAutoSetup.initialize(
+        context: context,
+        router: GoRouter.of(context),
+      );
+    }
+
+    // ==================================================
+    // NEW: WAIT FOR USER DATA
+    // ==================================================
+
+    await userDataReady;
+
+
+    if (!mounted || !_isAndroidPlatform) return;
+
+    _dealerPermissionFlowReady = true;
+
+    // ==================================================
+    // NEW: AUTOMATICALLY START NEARBY DEALER SERVICE
+    // ==================================================
+
+    await _startNearbyDealerService();
+
+  });
+
+  // ==================================================
+  // EXISTING APP BAR TIMER
   // ==================================================
 
   if (_isMobilePlatform) {
 
     _appBarTimer = Timer.periodic(
       const Duration(seconds: 4),
+
       (timer) {
 
         if (!mounted) return;
@@ -344,9 +893,10 @@ void initState() {
       },
     );
   }
+}
 
 
-}  
+
 
 
 
@@ -354,9 +904,61 @@ void initState() {
     _loadUserData();
   }
 
-  Future<void> _onAuthChanged() async {
-    await _loadUserData();
+  // Future<void> _onAuthChanged() async {
+  //   await _loadUserData();
+  // }
+
+
+Future<void> _onAuthChanged() async {
+
+  await _loadUserData();
+
+  if (!mounted || !_isMobilePlatform) {
+    return;
   }
+
+  // ==========================================
+  // USER LOGGED OUT
+  // ==========================================
+
+  if (_userId == null ||
+      _userId!.isEmpty ||
+      _userId == '0') {
+
+    try {
+
+      await BackgroundLocationService
+          .stopAllOnLogout();
+
+      debugPrint(
+        '[DEALER HOME] ALL MONITORING STOPPED',
+      );
+
+    } catch (error, stackTrace) {
+
+      debugPrint(
+        '[DEALER HOME] STOP ERROR: $error',
+      );
+
+      debugPrintStack(
+        stackTrace: stackTrace,
+      );
+    }
+
+    return;
+  }
+
+  // ==========================================
+  // USER LOGGED IN
+  // ==========================================
+
+  if (_isAndroidPlatform &&
+      _dealerPermissionFlowReady) {
+
+    await _startNearbyDealerService();
+  }
+}
+
 
   // Future<void> printCurrentLocationTable() async {
   //   try {
@@ -1040,68 +1642,204 @@ if (!_isMobilePlatform) return; // UPDATED
     );
   }
 
-  Future<void> _logout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('Logout', style: context.appTextStyles.dialogTitle),
-          content: Text(
-            'Are you sure you want to logout?',
-            style: context.appTextStyles.dialogBody,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(false);
-              },
-              child: Text(
-                'CANCEL',
-                style: AppTextStyles.button.copyWith(color: context.appText),
+//   Future<void> _logout() async {
+//     final shouldLogout = await showDialog<bool>(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (dialogContext) {
+//         return AlertDialog(
+//           title: Text('Logout', style: context.appTextStyles.dialogTitle),
+//           content: Text(
+//             'Are you sure you want to logout?',
+//             style: context.appTextStyles.dialogBody,
+//           ),
+//           actions: [
+//             TextButton(
+//               onPressed: () {
+//                 Navigator.of(dialogContext).pop(false);
+//               },
+//               child: Text(
+//                 'CANCEL',
+//                 style: AppTextStyles.button.copyWith(color: context.appText),
+//               ),
+//             ),
+
+//             ElevatedButton(
+//               style: ElevatedButton.styleFrom(
+//                 backgroundColor: context.appPrimary,
+//                 foregroundColor: context.appOnPrimary,
+//               ),
+//               onPressed: () {
+//                 // Return TRUE to _logout()
+//                 Navigator.of(dialogContext).pop(true);
+//               },
+//               child: Text('LOGOUT', style: AppTextStyles.button),
+//             ),
+//           ],
+//         );
+//       },
+//     );
+
+//     if (shouldLogout != true) {
+//       return;
+//     }
+
+
+// try {
+
+//   // NEW: STOP NEARBY DEALER MONITORING
+
+//   await NearbyDealerBackgroundService.stop();
+
+//   // EXISTING: CLEAR LOGIN USER DATA
+
+//   await SecureStorage.instance.clearAll();
+
+//   final authProvider = sl<AuthProvider>();
+
+//   await authProvider.checkLoginStatus();
+
+//   if (!mounted) return;
+
+//   setState(() {
+//     _userId = '0';
+//     _username = 'user';
+//   });
+
+//   context.go(AppRouter.home);
+
+// } catch (e, stackTrace) {
+
+//   debugPrint('Logout error: $e');
+
+//   debugPrint('$stackTrace');
+// }
+
+// }
+
+
+
+Future<void> _logout() async {
+
+  final shouldLogout = await showDialog<bool>(
+
+    context: context,
+
+    barrierDismissible: false,
+
+    builder: (dialogContext) {
+
+      return AlertDialog(
+
+        title: Text(
+          'Logout',
+          style: context.appTextStyles.dialogTitle,
+        ),
+
+        content: Text(
+          'Are you sure you want to logout?',
+          style: context.appTextStyles.dialogBody,
+        ),
+
+        actions: [
+
+          TextButton(
+
+            onPressed: () {
+
+              Navigator.of(dialogContext).pop(false);
+            },
+
+            child: Text(
+              'CANCEL',
+              style: AppTextStyles.button.copyWith(
+                color: context.appText,
               ),
+            ),
+          ),
+
+          ElevatedButton(
+
+            style: ElevatedButton.styleFrom(
+
+              backgroundColor: context.appPrimary,
+
+              foregroundColor: context.appOnPrimary,
             ),
 
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: context.appPrimary,
-                foregroundColor: context.appOnPrimary,
-              ),
-              onPressed: () {
-                // Return TRUE to _logout()
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: Text('LOGOUT', style: AppTextStyles.button),
+            onPressed: () {
+
+              Navigator.of(dialogContext).pop(true);
+            },
+
+            child: Text(
+              'LOGOUT',
+              style: AppTextStyles.button,
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      );
+    },
+  );
+
+  if (shouldLogout != true) {
+    return;
+  }
+
+  try {
+
+    // ==========================================
+    // NEW: STOP ALL BACKGROUND MONITORING
+    // ==========================================
+
+    await BackgroundLocationService
+        .stopAllOnLogout();
+
+    debugPrint(
+      '[LOGOUT] BACKGROUND MONITORING STOP REQUESTED',
     );
 
-    if (shouldLogout != true) {
-      return;
-    }
+    // ==========================================
+    // EXISTING: CLEAR LOGIN USER DATA
+    // ==========================================
 
-    try {
-      // Clear logged-in user data
-      await SecureStorage.instance.clearAll();
+    await SecureStorage.instance.clearAll();
 
-      final authProvider = sl<AuthProvider>();
+    final authProvider = sl<AuthProvider>();
 
-      await authProvider.checkLoginStatus();
-      if (!mounted) return;
-      // Update local state
-      setState(() {
-        _userId = '0';
-        _username = 'user';
-      });
+    await authProvider.checkLoginStatus();
 
-      context.go(AppRouter.home);
-    } catch (e, stackTrace) {
-      debugPrint('Logout error: $e');
-      debugPrint('$stackTrace');
-    }
+    if (!mounted) return;
+
+    setState(() {
+
+      _userId = '0';
+
+      _username = 'user';
+    });
+
+    context.go(AppRouter.home);
+
+  } catch (e, stackTrace) {
+
+    debugPrint('Logout error: $e');
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+
+      const SnackBar(
+        content: Text(
+          'Unable to complete logout. Please try again.',
+        ),
+      ),
+    );
   }
+}
 
 
 
@@ -1427,7 +2165,7 @@ Widget _buildDesktopHome() {
 
 
 
-
+                  
 
                 // // ==========================================
                 // // NEW START: CALLER ID TESTING
@@ -2209,6 +2947,14 @@ Widget _buildDesktopHome() {
       if (empStatus == 'Active') {
         return;
       }
+
+// NEW: STOP NEARBY DEALER SERVICE
+
+//await NearbyDealerBackgroundService.stop();
+await BackgroundLocationService.stopAllOnLogout();
+
+// EXISTING: CLEAR LOGIN USER DATA
+
       await SecureStorage.instance.clearAll();
 
       if (!mounted) {

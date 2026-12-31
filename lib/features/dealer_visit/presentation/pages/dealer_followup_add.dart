@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:solufine/core/api_constant/api_client.dart';
+import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/theme/app_dynamic_colors.dart';
 import 'package:solufine/features/visiting_card/domain/entities/visiting_card_entity.dart';
 
@@ -61,6 +64,12 @@ class _DealerFollowupAddState extends State<DealerFollowupAdd> {
     if (result == null || !mounted) return;
     setState(() => _additionalInformation = result);
   }
+
+  // ==============================================
+// FUTURE DEALER BUTTON VISIBILITY
+// ==============================================
+
+  bool _showFutureDealerButton = false;
 
   final TextEditingController shopNameController = TextEditingController();
 
@@ -138,6 +147,13 @@ bool get _voiceActive =>
   @override
   void initState() {
     super.initState();
+
+   // ==============================================
+  // NEW: FETCH FUTURE DEALER BUTTON VISIBILITY
+  // ==============================================
+
+  _fetchFutureDealerVisibility();
+
     final dealer = widget.futureDealer;
     if (dealer != null) _fillFutureDealer(dealer);
     _loadStates();
@@ -469,6 +485,160 @@ bool get _voiceActive =>
       return '[]';
     }
   }
+
+
+Future<void> _fetchFutureDealerVisibility() async {
+  bool isVisible = false;
+
+  try {
+    debugPrint(
+      '========================================',
+    );
+
+    debugPrint(
+      'FUTURE DEALER VISIBILITY API STARTED',
+    );
+
+    // ==========================================
+    // CALL API USING EXISTING DIO CLIENT
+    // ==========================================
+
+    final response = await DioClient().client.get(
+      ApiClient.getHideMenuAxis,
+    );
+
+    debugPrint(
+      'API STATUS CODE: ${response.statusCode}',
+    );
+
+    debugPrint(
+      'API RESPONSE: ${response.data}',
+    );
+
+    // ==========================================
+    // CHECK HTTP STATUS
+    // ==========================================
+
+    if (response.statusCode != 200) {
+      debugPrint('API HTTP STATUS FAILED');
+      return;
+    }
+
+    // ==========================================
+    // PARSE API RESPONSE
+    // ==========================================
+
+    dynamic data = response.data;
+
+    if (data is String) {
+      data = jsonDecode(data);
+    }
+
+    if (data is! Map) {
+      debugPrint('INVALID API RESPONSE');
+      return;
+    }
+
+    // ==========================================
+    // CHECK API STATUS
+    // ==========================================
+
+    final status = data['status']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+
+    if (status != 'true' && status != '1') {
+      debugPrint('API STATUS FALSE');
+      return;
+    }
+
+    // ==========================================
+    // GET RESULT
+    // ==========================================
+
+    final result = data['result'];
+
+    if (result is! List || result.isEmpty) {
+      debugPrint('API RESULT EMPTY OR INVALID');
+      return;
+    }
+
+    final firstRecord = result.first;
+
+    if (firstRecord is! Map) {
+      debugPrint('INVALID RESULT RECORD');
+      return;
+    }
+
+    // ==========================================
+    // GET HIDE MENU AXIS
+    // ==========================================
+
+    final hideMenuAxis =
+        firstRecord['fld_hide_menu_axis']
+                ?.toString()
+                .trim() ??
+            '0';
+
+    debugPrint(
+      'FLD_HIDE_MENU_AXIS: $hideMenuAxis',
+    );
+
+    // ==========================================
+    // MAIN CONDITION
+    //
+    // 1 = SHOW BUTTON
+    // 0 = HIDE BUTTON
+    // ==========================================
+
+    isVisible = hideMenuAxis == '1';
+
+    debugPrint(
+      'FUTURE DEALER BUTTON VISIBLE: $isVisible',
+    );
+
+  } on DioException catch (error) {
+
+    debugPrint(
+      'FUTURE DEALER DIO ERROR: ${error.message}',
+    );
+
+    debugPrint(
+      'FUTURE DEALER ERROR RESPONSE: '
+      '${error.response?.data}',
+    );
+
+  } catch (error, stackTrace) {
+
+    debugPrint(
+      'FUTURE DEALER ERROR: $error',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+
+  } finally {
+
+    if (mounted) {
+      setState(() {
+        _showFutureDealerButton = isVisible;
+      });
+
+      debugPrint(
+        'FINAL FUTURE DEALER VISIBILITY: '
+        '$_showFutureDealerButton',
+      );
+    }
+
+    debugPrint(
+      '========================================',
+    );
+  }
+}
+
+
 
   // @override
   // void dispose() {
@@ -1796,19 +1966,43 @@ Widget _buildRemarkCard() {
                   children: [
                     SizedBox(height: 10.h),
 
-                    // Text(
-                    //   'Dealer Type *',
-                    //   style: AppTextStyles.labelLarge.copyWith(
-                    //     color: context.primaryTextColor,
+                   
+                    //   Row(
+                    //     crossAxisAlignment: CrossAxisAlignment.center,
+
+                    //     children: [
+                    //       Expanded(
+                    //         child: Text(
+                    //           'Dealer Type *',
+
+                    //           style: AppTextStyles.labelLarge.copyWith(
+                    //             color: context.primaryTextColor,
+                    //           ),
+                    //         ),
+                    //       ),
+
+                    //       SizedBox(width: 8.w),
+
+                    //       _buildFutureDealerButton(),
+                    //     ],
                     //   ),
-                    // ),
+
+                    // SizedBox(height: 10.h),
 
 
+                      // ======================================================
+                      // DEALER TYPE TITLE AND VISITING CARD SCANNER
+                      // ======================================================
 
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
 
                         children: [
+
+                          // ==============================================
+                          // EXISTING DEALER TYPE TITLE
+                          // ==============================================
+
                           Expanded(
                             child: Text(
                               'Dealer Type *',
@@ -1819,13 +2013,24 @@ Widget _buildRemarkCard() {
                             ),
                           ),
 
-                          SizedBox(width: 8.w),
+                          // ==============================================
+                          // NEW: SCAN VISITING CARD BUTTON VISIBILITY
+                          //
+                          // API VALUE 1 = SHOW
+                          // API VALUE 0 = HIDE
+                          // ==============================================
 
-                          _buildFutureDealerButton(),
+                          if (_showFutureDealerButton) ...[
+
+                            SizedBox(width: 8.w),
+
+                            _buildFutureDealerButton(),
+
+                          ],
                         ],
                       ),
 
-                    SizedBox(height: 10.h),
+                      SizedBox(height: 10.h),
 
 
                     CustomDropdown<String>(
@@ -2579,22 +2784,64 @@ Widget _buildFutureDealerButton() {
 }
 
 
+
+// ======================================================
+// OPEN VISITING CARD SCANNER
+// ======================================================
+
 // Future<void> _openVisitingCardScanner() async {
 //   if (!mounted ||
 //       _disposed ||
 //       isLoading ||
 //       _submissionCompleted ||
-//       _voiceActive) {
+//       _voiceActive ||
+//       _isScanningVisitingCard) {
 //     return;
 //   }
 
 //   FocusScope.of(context).unfocus();
 
-//   final dealer = await context.pushNamed<FutureDealerEntity>('futureDealer');
-//   if (!mounted || dealer == null) return;
+//   setState(() {
+//     _isScanningVisitingCard = true;
+//   });
 
-//   _fillFutureDealer(dealer);
+//   try {
+//     debugPrint('================================');
+//     debugPrint('OPENING VISITING CARD SCANNER');
+//     debugPrint('================================');
+
+//     // Open visiting card scanner page.
+//     final result =
+//         await context.pushNamed<VisitingCardEntity>(
+//       'scanVisitinCard',
+//     );
+
+//     if (!mounted || _disposed || result == null) {
+//       return;
+//     }
+
+//     // Automatically fill dealer registration form.
+//     _fillVisitingCardDetails(result);
+
+//   } catch (e, stackTrace) {
+//     debugPrint('VISITING CARD ERROR: $e');
+//     debugPrint('$stackTrace');
+
+//     if (!mounted || _disposed) return;
+
+//     _showMessage(
+//       'Unable to open visiting card scanner.',
+//     );
+
+//   } finally {
+//     if (mounted && !_disposed) {
+//       setState(() {
+//         _isScanningVisitingCard = false;
+//       });
+//     }
+//   }
 // }
+
 
 
 // ======================================================
@@ -2602,8 +2849,14 @@ Widget _buildFutureDealerButton() {
 // ======================================================
 
 Future<void> _openVisitingCardScanner() async {
+
+  // ==============================================
+  // VALIDATE BUTTON ACCESS
+  // ==============================================
+
   if (!mounted ||
       _disposed ||
+      !_showFutureDealerButton ||
       isLoading ||
       _submissionCompleted ||
       _voiceActive ||
@@ -2619,24 +2872,36 @@ Future<void> _openVisitingCardScanner() async {
 
   try {
     debugPrint('================================');
+
     debugPrint('OPENING VISITING CARD SCANNER');
+
     debugPrint('================================');
 
-    // Open visiting card scanner page.
+    // ============================================
+    // OPEN EXISTING SCANNER PAGE
+    // ============================================
+
     final result =
         await context.pushNamed<VisitingCardEntity>(
       'scanVisitinCard',
     );
 
-    if (!mounted || _disposed || result == null) {
+    if (!mounted ||
+        _disposed ||
+        result == null) {
       return;
     }
 
-    // Automatically fill dealer registration form.
+    // ============================================
+    // AUTO FILL DEALER REGISTRATION FORM
+    // ============================================
+
     _fillVisitingCardDetails(result);
 
   } catch (e, stackTrace) {
+
     debugPrint('VISITING CARD ERROR: $e');
+
     debugPrint('$stackTrace');
 
     if (!mounted || _disposed) return;
@@ -2646,6 +2911,7 @@ Future<void> _openVisitingCardScanner() async {
     );
 
   } finally {
+
     if (mounted && !_disposed) {
       setState(() {
         _isScanningVisitingCard = false;
@@ -2653,6 +2919,8 @@ Future<void> _openVisitingCardScanner() async {
     }
   }
 }
+
+
 
 
 // ======================================================

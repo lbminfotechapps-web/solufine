@@ -54,8 +54,6 @@ class QuickAccessSection extends StatefulWidget {
 
    const QuickAccessSection({super.key, required this.menus, this.punchStat,this.useDesktopLayout = false});
 
-
-
   @override
   State<QuickAccessSection> createState() => _QuickAccessSectionState();
 }
@@ -135,8 +133,6 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     _quickAccessStorageKey != null;
 
 
-
-
   Future<void> _openVoiceMenu() async {
     if (_voiceMenuOpen) return;
     _voiceMenuOpen = true;
@@ -169,6 +165,7 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     }
   }
 
+
   Future<void> _submitShareLocation({required String remark}) async {
     final userData = await SecureStorage.instance.getUserData();
 
@@ -188,7 +185,6 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     // ============================================
 
     final batteryInfo = await DeviceInfoUtil.instance.getBatteryInfo();
-
     debugPrint('Battery Info: $batteryInfo');
 
     // ============================================
@@ -196,15 +192,11 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     // ============================================
 
     final networkInfo = await DeviceInfoUtil.instance.getNetworkInfo();
-
     debugPrint('Network Info: $networkInfo');
-
     // ============================================
     // LOCATION
     // ============================================
-
     final position = await LocationUtil.instance.getCurrentLocation();
-
     String latitude = '';
     String longitude = '';
     String address = '';
@@ -280,6 +272,7 @@ class _QuickAccessSectionState extends State<QuickAccessSection> {
     if (!mounted) {
       return;
     }
+
 
     // ============================================
     // DISPATCH SHARE LOCATION EVENT
@@ -420,10 +413,6 @@ void _onMenuRouteChanged() {
 
 
 
-
-
-
-
   void _resetMenuSearch() {
     if (_searchController.text.isEmpty && _searchText.isEmpty) return;
 
@@ -469,8 +458,6 @@ void dispose() {
   //     _showAllReports = false;
   //   }
   // }
-
-
 
 
   @override
@@ -547,6 +534,7 @@ void didUpdateWidget(covariant QuickAccessSection oldWidget) {
         };
       }).toList();
 
+
       // ============================================================
       // JSON ARRAY -> STRING
       // ============================================================
@@ -571,12 +559,11 @@ void didUpdateWidget(covariant QuickAccessSection oldWidget) {
     }
   }
 
+
+
   // ============================================================
   // LOAD SAVED QUICK ACCESS MENU ORDER
   // ============================================================
-
-
-
 
 
   // Future<void> _loadQuickAccessOrder() async {
@@ -694,7 +681,6 @@ Future<void> _loadQuickAccessOrder() async {
     });
   }
 }
-
 
 
   // ============================================================

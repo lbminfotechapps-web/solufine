@@ -1,6 +1,8 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:solufine/core/services/nearby_dealer/dealer_alert_controller.dart';
 
 import 'package:solufine/core/theme/app_theme_extension.dart';
 import 'package:solufine/core/theme/cubit/theme_cubit.dart';
@@ -51,15 +53,97 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  @override
-  void initState() {
-    super.initState();
 
-    // Initialize notification navigation with GoRouter
-    NotificationNavigationService.instance.setRouter(
-      AppRouter.router,
-    );
+
+  // @override
+  // void initState() {
+  //   super.initState();
+
+  //   // Initialize notification navigation with GoRouter
+  //   NotificationNavigationService.instance.setRouter(
+  //     AppRouter.router,
+  //   );
+  // }
+
+@override
+void initState() {
+  super.initState();
+
+  // EXISTING NOTIFICATION NAVIGATION
+  NotificationNavigationService.instance.setRouter(
+    AppRouter.router,
+  );
+
+  // NEARBY DEALER ALERT
+  if (!kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      _initializeNearbyDealerAlert();
+    });
   }
+}
+
+@override
+void dispose() {
+  if (!kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android) {
+    DealerAlertController.instance.dispose();
+  }
+
+  super.dispose();
+}
+
+
+
+void _initializeNearbyDealerAlert() {
+  DealerAlertController.instance.initialize(
+
+    // USE EXISTING NAVIGATOR KEY
+    navigatorKey: AppRouter.navigatorKey,
+
+    // OPEN NEARBY DEALER LIST
+    onOpenDealerList: () {
+      AppRouter.router.pushNamed('nearbyDealers');
+    },
+
+    // CHECK CURRENT SCREEN
+    canShowDialog: () {
+      if (!mounted) return false;
+
+      final currentPath = AppRouter.router
+          .routeInformationProvider
+          .value
+          .uri
+          .path;
+
+      debugPrint(
+        'NEARBY DEALER CURRENT ROUTE: $currentPath',
+      );
+
+      // PREVENT DIALOG ON THESE SCREENS
+      if (currentPath == '/' ||
+          currentPath == AppRouter.splash ||
+          currentPath == AppRouter.login ||
+          currentPath == AppRouter.nearbyDealers ||
+          currentPath == AppRouter.visits ||
+          currentPath == AppRouter.punch ||
+          currentPath == AppRouter.punchOut ||
+          currentPath == AppRouter.lastPunchOut) {
+        return false;
+      }
+
+      return true;
+    },
+  );
+}
+
+
+
+
+
+
 
   @override
   Widget build(BuildContext context) {

@@ -127,7 +127,8 @@ class RemarkAiConfig {
 
   static void validate(
     RemarkAiCredentials credentials,
-  ) {
+  ) 
+  {
 
     if (credentials.apiKey.trim().isEmpty) {
       throw StateError(

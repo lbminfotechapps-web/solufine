@@ -295,4 +295,6 @@ static const String getRunningExpenseCategoryParameters ='/getRunningExpenseCate
 static const String addExpenseCategoryDetails ='/add_expense_category_details';
 static const String getMyEmployeeExpenseCategoryList ='/getMyEmployeeExpenseCategoryList';
 static const String updateExpenseCategory ='/update_expense_category';
+
+static const String getHideMenuAxis ='/get_hide_menu_axis';
 }

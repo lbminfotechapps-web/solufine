@@ -46,6 +46,16 @@
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+
+        <!-- NEW: BACKGROUND LOCATION PERMISSION -->
+
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+    <!-- NEW: WAKE LOCK PERMISSION -->
+
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+
     <!-- BLOCK UNNECESSARY MEDIA PERMISSIONS -->
 
     <uses-permission
@@ -59,6 +69,16 @@
     <uses-permission
         android:name="android.permission.READ_MEDIA_AUDIO"
         tools:node="remove" />
+
+ <uses-permission
+    android:name="android.permission.VIBRATE" />
+
+
+
+
+
+
+
 
     <!-- APPLICATION -->
 
@@ -162,11 +182,26 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />
 
-        <!-- BACKGROUND LOCATION TRACKING -->
+     <!-- //   BACKGROUND LOCATION TRACKING
 
         <service
             android:name="id.flutter.flutter_background_service.BackgroundService"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location" /> -->
+
+
+
+        <!-- ========================================= -->
+        <!-- BACKGROUND LOCATION TRACKING              -->
+        <!-- NEW: NEARBY DEALER BACKGROUND SUPPORT     -->
+        <!-- ========================================= -->
+
+        <service
+            android:name="id.flutter.flutter_background_service.BackgroundService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location"
+            tools:replace="android:exported" />
 
         <!-- MAIN FLUTTER ACTIVITY -->
 

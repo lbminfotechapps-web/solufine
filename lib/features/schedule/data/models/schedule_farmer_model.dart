@@ -10,6 +10,7 @@ class ScheduleFarmerModel extends ScheduleFarmerEntity {
     super.mobileNo,
     super.farmerPlotStatus,
   });
+  
 
   factory ScheduleFarmerModel.fromJson(
     Map<String, dynamic> json,
