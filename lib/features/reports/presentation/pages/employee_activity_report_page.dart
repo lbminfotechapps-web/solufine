@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
 import 'dart:async';
 
@@ -14,6 +17,7 @@ import 'package:solufine/core/utility/widgets/custom_appbar.dart';
 
 import 'package:solufine/features/reports/domain/entities/assign_employee.dart';
 import 'package:solufine/features/reports/domain/entities/employee_activity.dart';
+import 'package:solufine/features/reports/presentation/pages/recent_search_for_empactivity_report_model.dart';
 
 import '../bloc/employee_activity_bloc.dart';
 import '../bloc/employee_activity_event.dart';
@@ -38,6 +42,9 @@ class EmployeeActivityReportPage extends StatefulWidget {
 
 class _EmployeeActivityReportPageState
     extends State<EmployeeActivityReportPage> {
+
+  
+
   // ============================================================
   // DATE
   // ============================================================
@@ -74,33 +81,422 @@ class _EmployeeActivityReportPageState
 
   bool _showEmployeeList = false;
 
+
+
+// ============================================================
+// RECENT SEARCHES
+// ============================================================
+
+List<EmployeeActivityRecentSearch> _recentSearches = [];
+
+static const int _maxRecentSearches = 10;
+
+String get _recentSearchKey =>
+    'employee_activity_recent_searches_$_loginEmployeeId';
+
+late final Future<void> _historyReady;
+
+Future<void> _historyWrite = Future<void>.value();
+
+bool get _canShowHistoryForEmployee {
+  final text = _employeeController.text.trim();
+  return text.isEmpty ||
+      (_selectedEmployeeId.isNotEmpty && text == _selectedEmployeeName.trim());
+}
+
+bool get _showRecentSearches =>
+    _filterExpanded &&
+    _employeeFocusNode.hasFocus &&
+    _canShowHistoryForEmployee &&
+    _recentSearches.isNotEmpty;
+
+
+
+
   // ============================================================
   // INIT
   // ============================================================
 
-  @override
-  void initState() {
-    super.initState();
+  // @override
+  // void initState() {
+  //   super.initState();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+  //   WidgetsBinding.instance.addPostFrameCallback((_) {
+  //     if (!mounted) return;
 
-      _loadLoginEmployee();
-    });
-  }
+  //     _loadLoginEmployee();
+  //   });
+  // }
+
+
+
+
+  // ============================================================
+// INIT
+// ============================================================
+
+@override
+void initState() {
+  super.initState();
+
+  // Listen for employee field focus.
+  _employeeFocusNode.addListener(
+    _onEmployeeSearchFocusChanged,
+  );
+
+  // Load login employee first, then recent searches.
+  _historyReady = _initializeEmployeeAndHistory();
+}
+
+Future<void> _initializeEmployeeAndHistory() async {
+  // Wait until the first frame is completed.
+  await WidgetsBinding.instance.endOfFrame;
+
+  if (!mounted) return;
+
+  await _loadLoginEmployee();
+
+  if (!mounted) return;
+
+  await _loadRecentSearches();
+}
 
   // ============================================================
   // DISPOSE
   // ============================================================
 
-  @override
-  void dispose() {
-    _employeeSearchTimer?.cancel();
-    _employeeController.dispose();
-    _employeeFocusNode.dispose();
+  // @override
+  // void dispose() {
+  //   _employeeSearchTimer?.cancel();
+  //   _employeeController.dispose();
+  //   _employeeFocusNode.dispose();
 
-    super.dispose();
+  //   super.dispose();
+  // }
+
+
+  // ============================================================
+// DISPOSE
+// ============================================================
+
+@override
+void dispose() {
+  _employeeSearchTimer?.cancel();
+
+  _employeeFocusNode.removeListener(
+    _onEmployeeSearchFocusChanged,
+  );
+
+  _employeeController.dispose();
+
+  _employeeFocusNode.dispose();
+
+  super.dispose();
+}
+
+
+
+
+// ============================================================
+// EMPLOYEE SEARCH FOCUS
+// ============================================================
+
+void _onEmployeeSearchFocusChanged() {
+  if (!mounted) return;
+
+  if (!_employeeFocusNode.hasFocus) {
+    _employeeSearchTimer?.cancel();
   }
+
+  setState(() {
+    if (!_employeeFocusNode.hasFocus) {
+      _showEmployeeList = false;
+    }
+  });
+}
+
+
+// ============================================================
+// LOAD RECENT SEARCHES
+// ============================================================
+
+Future<void> _loadRecentSearches() async {
+  if (_loginEmployeeId.isEmpty ||
+      _loginEmployeeId == '0') {
+    return;
+  }
+
+  try {
+    final prefs = await SharedPreferences.getInstance();
+
+    final savedList =
+        prefs.getStringList(_recentSearchKey) ?? [];
+
+    final List<EmployeeActivityRecentSearch> searches = [];
+
+    for (final item in savedList) {
+      try {
+        final decoded = jsonDecode(item);
+
+        if (decoded is! Map) continue;
+
+        final search =
+            EmployeeActivityRecentSearch.fromJson(
+          Map<String, dynamic>.from(decoded),
+        );
+
+        final date = DateFormat('dd-MM-yyyy')
+            .parseStrict(search.activityDate);
+
+        if (date.isBefore(DateTime(2020)) ||
+            date.isAfter(DateTime(2100))) {
+          continue;
+        }
+
+        if (search.employeeName.trim().isEmpty) {
+          continue;
+        }
+
+        if (searches.any(
+          (item) => item.isSameSearch(search),
+        )) {
+          continue;
+        }
+
+        searches.add(search);
+
+      } catch (error) {
+        debugPrint(
+          'INVALID ACTIVITY RECENT SEARCH: $error',
+        );
+      }
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _recentSearches = searches
+          .take(_maxRecentSearches)
+          .toList();
+    });
+
+    debugPrint(
+      'ACTIVITY RECENT SEARCHES LOADED: '
+      '${_recentSearches.length}',
+    );
+
+  } catch (error) {
+    debugPrint(
+      'LOAD ACTIVITY RECENT SEARCH ERROR: $error',
+    );
+  }
+}
+
+
+// ============================================================
+// SAVE RECENT SEARCHES
+// ============================================================
+
+Future<void> _saveRecentSearches() {
+  if (_loginEmployeeId.isEmpty ||
+      _loginEmployeeId == '0') {
+    return Future<void>.value();
+  }
+
+  final String key = _recentSearchKey;
+
+  final List<String> data = _recentSearches
+      .map((item) => jsonEncode(item.toJson()))
+      .toList();
+
+  // Save sequentially to prevent overlapping writes.
+  _historyWrite = _historyWrite.then((_) async {
+    try {
+      final prefs =
+          await SharedPreferences.getInstance();
+
+      final saved = await prefs.setStringList(
+        key,
+        data,
+      );
+
+      if (!saved) {
+        debugPrint(
+          'ACTIVITY RECENT SEARCH SAVE FAILED',
+        );
+      }
+
+    } catch (error) {
+      debugPrint(
+        'SAVE ACTIVITY RECENT SEARCH ERROR: $error',
+      );
+    }
+  });
+
+  return _historyWrite;
+}
+
+
+// ============================================================
+// ADD RECENT SEARCH
+// ============================================================
+
+Future<void> _addRecentSearch(
+  EmployeeActivityRecentSearch search,
+) async {
+  await _historyReady;
+
+  if (!mounted ||
+      _loginEmployeeId.isEmpty ||
+      _loginEmployeeId == '0') {
+    return;
+  }
+
+  setState(() {
+    // Remove duplicate employee and date.
+    _recentSearches.removeWhere(
+      (item) => item.isSameSearch(search),
+    );
+
+    // Add latest search at first position.
+    _recentSearches.insert(0, search);
+
+    // Keep maximum 10 searches.
+    _recentSearches = _recentSearches
+        .take(_maxRecentSearches)
+        .toList();
+  });
+
+  await _saveRecentSearches();
+
+  debugPrint(
+    'ACTIVITY RECENT SEARCH ADDED: '
+    '${search.employeeName} | '
+    '${search.activityDate}',
+  );
+}
+
+// ============================================================
+// DELETE RECENT SEARCH
+// ============================================================
+
+Future<void> _deleteRecentSearch(
+  EmployeeActivityRecentSearch search,
+) async {
+  await _historyReady;
+
+  if (!mounted) return;
+
+  setState(() {
+    _recentSearches.removeWhere(
+      (item) => item.isSameSearch(search),
+    );
+  });
+
+  await _saveRecentSearches();
+
+  if (!mounted) return;
+
+  // Restore normal suggestions if history becomes empty.
+  if (_recentSearches.isEmpty &&
+      _employeeFocusNode.hasFocus &&
+      _canShowHistoryForEmployee) {
+    setState(() {
+      _showEmployeeList = true;
+    });
+
+    _loadEmployees(search: '');
+  }
+}
+
+
+// ============================================================
+// CLEAR ALL RECENT SEARCHES
+// ============================================================
+
+Future<void> _clearRecentSearches() async {
+  await _historyReady;
+
+  if (!mounted) return;
+
+  setState(() {
+    _recentSearches.clear();
+  });
+
+  await _saveRecentSearches();
+
+  if (!mounted) return;
+
+  if (_employeeFocusNode.hasFocus &&
+      _canShowHistoryForEmployee) {
+    setState(() {
+      _showEmployeeList = true;
+    });
+
+    _loadEmployees(search: '');
+  }
+
+  debugPrint(
+    'ALL ACTIVITY RECENT SEARCHES CLEARED',
+  );
+}
+
+
+// ============================================================
+// SELECT RECENT SEARCH
+// ============================================================
+
+void _selectRecentSearch(
+  EmployeeActivityRecentSearch search,
+) {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  DateTime selectedDate;
+
+  try {
+    selectedDate = DateFormat('dd-MM-yyyy')
+        .parseStrict(search.activityDate);
+
+    if (selectedDate.isBefore(DateTime(2020)) ||
+        selectedDate.isAfter(DateTime(2100))) {
+      return;
+    }
+
+  } catch (error) {
+    debugPrint('INVALID RECENT SEARCH DATE: $error');
+    return;
+  }
+
+  FocusScope.of(context).unfocus();
+
+  final String employeeText = search.employeeId.isEmpty
+      ? ''
+      : search.employeeName;
+
+  setState(() {
+    _selectedEmployeeId = search.employeeId;
+
+    _selectedEmployeeName = search.employeeId.isEmpty
+        ? 'All Employees'
+        : search.employeeName;
+
+    _employeeController.value = TextEditingValue(
+      text: employeeText,
+      selection: TextSelection.collapsed(
+        offset: employeeText.length,
+      ),
+    );
+
+    _selectedDate = selectedDate;
+
+    _showEmployeeList = false;
+  });
+
+  // Automatically search report and update history.
+  _searchReport();
+}
 
   // ============================================================
   // LOAD LOGIN EMPLOYEE
@@ -211,17 +607,42 @@ class _EmployeeActivityReportPageState
   // OPEN / CLOSE FILTER
   // ============================================================
 
-  void _toggleFilter() {
-    FocusScope.of(context).unfocus();
+  // void _toggleFilter() {
+  //   FocusScope.of(context).unfocus();
 
-    setState(() {
-      _filterExpanded = !_filterExpanded;
+  //   setState(() {
+  //     _filterExpanded = !_filterExpanded;
 
-      if (!_filterExpanded) {
-        _showEmployeeList = false;
-      }
-    });
+  //     if (!_filterExpanded) {
+  //       _showEmployeeList = false;
+  //     }
+  //   });
+  // }
+
+
+  // ============================================================
+// OPEN / CLOSE FILTER
+// ============================================================
+
+void _toggleFilter() {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  FocusScope.of(context).unfocus();
+
+  setState(() {
+    _filterExpanded = !_filterExpanded;
+
+    _showEmployeeList = false;
+  });
+
+  if (!_filterExpanded) {
+    context.read<EmployeeOutputBloc>().add(
+      const ClearEmployeeSuggestionsEvent(),
+    );
   }
+}
 
   // ============================================================
   // LOAD EMPLOYEE
@@ -237,87 +658,31 @@ class _EmployeeActivityReportPageState
     );
   }
 
-  // ============================================================
-  // EMPLOYEE FIELD TAP
-  // ============================================================
+  // // ============================================================
+  // // EMPLOYEE FIELD TAP
+  // // ============================================================
 
-  void _onEmployeeFieldTap() {
+  // void _onEmployeeFieldTap() {
+  //   setState(() {
+  //     _showEmployeeList = true;
+  //   });
+
+  //   _loadEmployees();
+  // }
+
+
+// ============================================================
+// EMPLOYEE FIELD TAP
+// ============================================================
+
+void _onEmployeeFieldTap() {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  if (_canShowHistoryForEmployee &&
+      _recentSearches.isNotEmpty) {
     setState(() {
-      _showEmployeeList = true;
-    });
-
-    _loadEmployees();
-  }
-
-  // ============================================================
-  // EMPLOYEE SEARCH
-  // ============================================================
-
-  void _searchEmployee(String value) {
-    _employeeSearchTimer?.cancel();
-
-    final String search = value.trim();
-
-    // User started manually changing employee.
-    if (_selectedEmployeeId.isNotEmpty && search != _selectedEmployeeName) {
-      setState(() {
-        _selectedEmployeeId = '';
-
-        _selectedEmployeeName = '';
-
-        _showEmployeeList = true;
-      });
-    } else {
-      setState(() {
-        _showEmployeeList = true;
-      });
-    }
-
-    // Empty field can represent All Employees.
-    if (search.isEmpty) {
-      _selectedEmployeeId = '';
-
-      _selectedEmployeeName = 'All Employees';
-
-      _loadEmployees(search: '');
-
-      return;
-    }
-
-    _employeeSearchTimer = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-
-      _loadEmployees(search: search);
-    });
-  }
-
-  // ============================================================
-  // SELECT EMPLOYEE
-  // ============================================================
-
-  void _selectEmployee(AssignEmployee employee) {
-    final String id = employee.fldId.toString().trim();
-
-    final String name = employee.fldAdmName.trim();
-
-    if (id.isEmpty ||
-        name.isEmpty ||
-        id.toLowerCase() == 'null' ||
-        name.toLowerCase() == 'null') {
-      return;
-    }
-
-    setState(() {
-      _selectedEmployeeId = id;
-
-      _selectedEmployeeName = name;
-
-      _employeeController.text = name;
-
-      _employeeController.selection = TextSelection.collapsed(
-        offset: name.length,
-      );
-
       _showEmployeeList = false;
     });
 
@@ -325,35 +690,283 @@ class _EmployeeActivityReportPageState
       const ClearEmployeeSuggestionsEvent(),
     );
 
-    FocusScope.of(context).unfocus();
-
-    debugPrint(
-      'EMPLOYEE SELECTED => '
-      'ID=$id | NAME=$name',
-    );
+    return;
   }
+
+  setState(() {
+    _showEmployeeList = true;
+  });
+
+  _loadEmployees();
+}
+
+
+  // ============================================================
+  // EMPLOYEE SEARCH
+  // ============================================================
+
+  // void _searchEmployee(String value) {
+  //   _employeeSearchTimer?.cancel();
+
+  //   final String search = value.trim();
+
+  //   // User started manually changing employee.
+  //   if (_selectedEmployeeId.isNotEmpty && search != _selectedEmployeeName) {
+  //     setState(() {
+  //       _selectedEmployeeId = '';
+
+  //       _selectedEmployeeName = '';
+
+  //       _showEmployeeList = true;
+  //     });
+  //   } else {
+  //     setState(() {
+  //       _showEmployeeList = true;
+  //     });
+  //   }
+
+  //   // Empty field can represent All Employees.
+  //   if (search.isEmpty) {
+  //     _selectedEmployeeId = '';
+
+  //     _selectedEmployeeName = 'All Employees';
+
+  //     _loadEmployees(search: '');
+
+  //     return;
+  //   }
+
+  //   _employeeSearchTimer = Timer(const Duration(milliseconds: 400), () {
+  //     if (!mounted) return;
+
+  //     _loadEmployees(search: search);
+  //   });
+  // }
+
+
+// ============================================================
+// EMPLOYEE SEARCH
+// ============================================================
+
+void _searchEmployee(String value) {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  final String search = value.trim();
+
+  // ==========================================================
+  // EMPTY SEARCH
+  // ==========================================================
+
+  if (search.isEmpty) {
+    setState(() {
+      _selectedEmployeeId = '';
+
+      _selectedEmployeeName = 'All Employees';
+
+      _showEmployeeList = _recentSearches.isEmpty;
+    });
+
+    context.read<EmployeeOutputBloc>().add(
+      const ClearEmployeeSuggestionsEvent(),
+    );
+
+    // No recent searches: load employee suggestions.
+    if (_recentSearches.isEmpty) {
+      _loadEmployees(search: '');
+    }
+
+    return;
+  }
+
+  // ==========================================================
+  // MANUAL EMPLOYEE SEARCH
+  // ==========================================================
+
+  setState(() {
+    if (search != _selectedEmployeeName ||
+        _selectedEmployeeId.isEmpty) {
+      _selectedEmployeeId = '';
+
+      _selectedEmployeeName = '';
+    }
+
+    _showEmployeeList = true;
+  });
+
+  // ==========================================================
+  // DEBOUNCE API
+  // ==========================================================
+
+  _employeeSearchTimer = Timer(
+    const Duration(milliseconds: 400),
+    () {
+      if (!mounted ||
+          !_employeeFocusNode.hasFocus ||
+          _employeeController.text.trim() != search) {
+        return;
+      }
+
+      _loadEmployees(search: search);
+    },
+  );
+}
+
+
+
+
+  // ============================================================
+  // SELECT EMPLOYEE
+  // ============================================================
+
+  // void _selectEmployee(AssignEmployee employee) {
+  //   final String id = employee.fldId.toString().trim();
+
+  //   final String name = employee.fldAdmName.trim();
+
+  //   if (id.isEmpty ||
+  //       name.isEmpty ||
+  //       id.toLowerCase() == 'null' ||
+  //       name.toLowerCase() == 'null') {
+  //     return;
+  //   }
+
+  //   setState(() {
+  //     _selectedEmployeeId = id;
+
+  //     _selectedEmployeeName = name;
+
+  //     _employeeController.text = name;
+
+  //     _employeeController.selection = TextSelection.collapsed(
+  //       offset: name.length,
+  //     );
+
+  //     _showEmployeeList = false;
+  //   });
+
+  //   context.read<EmployeeOutputBloc>().add(
+  //     const ClearEmployeeSuggestionsEvent(),
+  //   );
+
+  //   FocusScope.of(context).unfocus();
+
+  //   debugPrint(
+  //     'EMPLOYEE SELECTED => '
+  //     'ID=$id | NAME=$name',
+  //   );
+  // }
+
+
+
+// ============================================================
+// SELECT EMPLOYEE
+// ============================================================
+
+void _selectEmployee(AssignEmployee employee) {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  final String id =
+      employee.fldId.toString().trim();
+
+  final String name =
+      employee.fldAdmName.trim();
+
+  if (id.isEmpty ||
+      name.isEmpty ||
+      id == '0' ||
+      id.toLowerCase() == 'null' ||
+      name.toLowerCase() == 'null') {
+    return;
+  }
+
+  setState(() {
+    _selectedEmployeeId = id;
+
+    _selectedEmployeeName = name;
+
+    _employeeController.value = TextEditingValue(
+      text: name,
+      selection: TextSelection.collapsed(
+        offset: name.length,
+      ),
+    );
+
+    _showEmployeeList = false;
+  });
+
+  context.read<EmployeeOutputBloc>().add(
+    const ClearEmployeeSuggestionsEvent(),
+  );
+
+  FocusScope.of(context).unfocus();
+
+  debugPrint(
+    'EMPLOYEE SELECTED => '
+    'ID=$id | NAME=$name',
+  );
+}
+
+
+
 
   // ============================================================
   // CLEAR EMPLOYEE
   // ============================================================
 
-  void _clearEmployee() {
-    _employeeSearchTimer?.cancel();
+  // void _clearEmployee() {
+  //   _employeeSearchTimer?.cancel();
 
-    setState(() {
-      _employeeController.clear();
+  //   setState(() {
+  //     _employeeController.clear();
 
-      _selectedEmployeeId = '';
+  //     _selectedEmployeeId = '';
 
-      _selectedEmployeeName = 'All Employees';
+  //     _selectedEmployeeName = 'All Employees';
 
-      _showEmployeeList = true;
-    });
+  //     _showEmployeeList = true;
+  //   });
 
+  //   _loadEmployees(search: '');
+
+  //   _employeeFocusNode.requestFocus();
+  // }
+
+
+  // ============================================================
+// CLEAR EMPLOYEE
+// ============================================================
+
+void _clearEmployee() {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  setState(() {
+    _employeeController.clear();
+
+    _selectedEmployeeId = '';
+
+    _selectedEmployeeName = 'All Employees';
+
+    _showEmployeeList = _recentSearches.isEmpty;
+  });
+
+  context.read<EmployeeOutputBloc>().add(
+    const ClearEmployeeSuggestionsEvent(),
+  );
+
+  // Keep search field focused.
+  _employeeFocusNode.requestFocus();
+
+  // If history is not available, show employee list.
+  if (_recentSearches.isEmpty) {
     _loadEmployees(search: '');
-
-    _employeeFocusNode.requestFocus();
   }
+}
 
   // ============================================================
   // DATE
@@ -380,7 +993,13 @@ class _EmployeeActivityReportPageState
       },
     );
 
-    if (picked == null) return;
+   // if (picked == null) return;
+
+      if (!mounted || picked == null) return;
+
+      _employeeSearchTimer?.cancel();
+
+      FocusScope.of(context).unfocus();
 
     setState(() {
       _selectedDate = picked;
@@ -397,75 +1016,520 @@ class _EmployeeActivityReportPageState
   // SEARCH REPORT
   // ============================================================
 
-  void _searchReport() {
-    FocusScope.of(context).unfocus();
+  // void _searchReport() {
+  //   FocusScope.of(context).unfocus();
 
-    // User typed a name but did not select
-    // employee from suggestion.
-    if (_employeeController.text.trim().isNotEmpty &&
-        _selectedEmployeeId.isEmpty &&
-        _selectedEmployeeName != 'All Employees') {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  //   // User typed a name but did not select
+  //   // employee from suggestion.
+  //   if (_employeeController.text.trim().isNotEmpty &&
+  //       _selectedEmployeeId.isEmpty &&
+  //       _selectedEmployeeName != 'All Employees') {
+  //     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Please select employee from the list',
-            style: AppTextStyles.body,
-          ),
-          behavior: SnackBarBehavior.floating,
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text(
+  //           'Please select employee from the list',
+  //           style: AppTextStyles.body,
+  //         ),
+  //         behavior: SnackBarBehavior.floating,
+  //       ),
+  //     );
+
+  //     return;
+  //   }
+
+  //   context.read<EmployeeOutputBloc>().add(
+  //     const ClearEmployeeSuggestionsEvent(),
+  //   );
+
+  //   setState(() {
+  //     _showEmployeeList = false;
+
+  //     _filterExpanded = false;
+  //   });
+
+  //   _fetchActivities();
+  // }
+
+
+// ============================================================
+// SEARCH REPORT
+// ============================================================
+
+void _searchReport() {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  FocusScope.of(context).unfocus();
+
+  final String employeeText =
+      _employeeController.text.trim();
+
+  // ==========================================================
+  // VALIDATE EMPLOYEE
+  // ==========================================================
+
+  if (employeeText.isNotEmpty &&
+      (_selectedEmployeeId.isEmpty ||
+          employeeText != _selectedEmployeeName)) {
+    ScaffoldMessenger.of(context)
+        .hideCurrentSnackBar();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Please select employee from the list',
+          style: AppTextStyles.body,
         ),
-      );
-
-      return;
-    }
-
-    context.read<EmployeeOutputBloc>().add(
-      const ClearEmployeeSuggestionsEvent(),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
 
-    setState(() {
-      _showEmployeeList = false;
-
-      _filterExpanded = false;
-    });
-
-    _fetchActivities();
+    return;
   }
+
+  // ==========================================================
+  // PREPARE EMPLOYEE DETAILS
+  // ==========================================================
+
+  final String employeeId = employeeText.isEmpty
+      ? ''
+      : _selectedEmployeeId;
+
+  final String employeeName = employeeId.isEmpty
+      ? 'All Employees'
+      : _selectedEmployeeName;
+
+  // ==========================================================
+  // CREATE RECENT SEARCH OBJECT
+  // ==========================================================
+
+  final recentSearch = EmployeeActivityRecentSearch(
+    employeeId: employeeId,
+
+    employeeName: employeeName,
+
+    activityDate: DateFormat('dd-MM-yyyy')
+        .format(_selectedDate),
+  );
+
+  // ==========================================================
+  // CLEAR SUGGESTIONS
+  // ==========================================================
+
+  context.read<EmployeeOutputBloc>().add(
+    const ClearEmployeeSuggestionsEvent(),
+  );
+
+  // ==========================================================
+  // CLOSE FILTER
+  // ==========================================================
+
+  setState(() {
+    _selectedEmployeeId = employeeId;
+
+    _selectedEmployeeName = employeeName;
+
+    _showEmployeeList = false;
+
+    _filterExpanded = false;
+  });
+
+  // ==========================================================
+  // SAVE RECENT SEARCH
+  // ==========================================================
+
+  unawaited(
+    _addRecentSearch(recentSearch),
+  );
+
+  // ==========================================================
+  // CALL EXISTING REPORT API
+  // ==========================================================
+
+  _fetchActivities();
+}
+
+
+
+// ============================================================
+// RECENT SEARCHES UI
+// ============================================================
+
+Widget _buildRecentSearches() {
+  if (!_showRecentSearches) {
+    return const SizedBox.shrink();
+  }
+
+  final primary = context.primaryColor;
+
+  final bool isDark =
+      Theme.of(context).brightness == Brightness.dark;
+
+  return AnimatedContainer(
+    duration: const Duration(milliseconds: 250),
+
+    width: double.infinity,
+
+    margin: const EdgeInsets.only(
+      top: 6,
+      bottom: 5,
+    ),
+
+    padding: const EdgeInsets.fromLTRB(
+      10, 0, 10, 10,
+    ),
+
+    decoration: BoxDecoration(
+      color: isDark
+          ? context.appColors.surfaceContainerHighest
+          : primary.withValues(alpha: 0.035),
+
+      borderRadius: BorderRadius.circular(12),
+
+      border: Border.all(
+        color: primary.withValues(
+          alpha: isDark ? 0.35 : 0.18,
+        ),
+      ),
+
+      boxShadow: [
+        BoxShadow(
+          color: primary.withValues(alpha: 0.025),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+
+      crossAxisAlignment: CrossAxisAlignment.start,
+
+      children: [
+        // ====================================================
+        // HEADER
+        // ====================================================
+
+        Row(
+          children: [
+            Icon(
+              Icons.history_rounded,
+              size: 18,
+              color: primary,
+            ),
+
+            const SizedBox(width: 6),
+
+            Expanded(
+              child: Text(
+                'Recent Searches',
+
+                style: AppTextStyles.labelLarge.copyWith(
+                  color: context.primaryTextColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+
+            TextButton(
+              onPressed: _clearRecentSearches,
+
+              style: TextButton.styleFrom(
+                foregroundColor: primary,
+
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                ),
+
+                minimumSize: const Size(0, 34),
+
+                tapTargetSize:
+                    MaterialTapTargetSize.shrinkWrap,
+              ),
+
+              child: Text(
+                'Clear All',
+
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        // ====================================================
+        // RECENT SEARCH LIST
+        // ====================================================
+
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight:
+                MediaQuery.sizeOf(context).height * 0.25,
+          ),
+
+          child: ListView.separated(
+            shrinkWrap: true,
+
+            padding: EdgeInsets.zero,
+
+            itemCount: _recentSearches.length,
+
+            separatorBuilder: (_, __) =>
+                const SizedBox(height: 5),
+
+            itemBuilder: (context, index) {
+              final search = _recentSearches[index];
+
+              return _buildRecentSearchItem(search);
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// ============================================================
+// RECENT SEARCH ITEM
+// ============================================================
+
+Widget _buildRecentSearchItem(
+  EmployeeActivityRecentSearch search,
+) {
+  final primary = context.primaryColor;
+
+  final String employeeName =
+      search.employeeName.trim().isEmpty
+          ? 'All Employees'
+          : search.employeeName;
+
+  return Material(
+    color: context.cardBackgroundColor,
+
+    borderRadius: BorderRadius.circular(9),
+
+    child: InkWell(
+      borderRadius: BorderRadius.circular(9),
+
+      onTap: () => _selectRecentSearch(search),
+
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          8, 6, 4, 6,
+        ),
+
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(9),
+
+          border: Border.all(
+            color: primary.withValues(alpha: 0.13),
+          ),
+        ),
+
+        child: Row(
+          children: [
+            // =================================================
+            // HISTORY ICON
+            // =================================================
+
+            Container(
+              width: 32,
+              height: 32,
+
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+
+              child: Icon(
+                Icons.history_rounded,
+                size: 17,
+                color: primary,
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            // =================================================
+            // EMPLOYEE AND DATE
+            // =================================================
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
+
+                mainAxisSize: MainAxisSize.min,
+
+                children: [
+                  Text(
+                    employeeName,
+
+                    maxLines: 1,
+
+                    overflow: TextOverflow.ellipsis,
+
+                    style: AppTextStyles.buttonSmall.copyWith(
+                      color: context.primaryTextColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+
+                  const SizedBox(height: 3),
+
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        size: 11,
+                        color: context.secondaryTextColor,
+                      ),
+
+                      const SizedBox(width: 4),
+
+                      Expanded(
+                        child: Text(
+                          search.activityDate,
+
+                          maxLines: 1,
+
+                          overflow: TextOverflow.ellipsis,
+
+                          style: AppTextStyles.helperText
+                              .copyWith(
+                            color:
+                                context.secondaryTextColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // =================================================
+            // OPEN RECENT SEARCH
+            // =================================================
+
+            Icon(
+              Icons.north_west_rounded,
+              size: 15,
+              color: context.secondaryTextColor,
+            ),
+
+            // =================================================
+            // DELETE RECENT SEARCH
+            // =================================================
+
+            IconButton(
+              tooltip: 'Remove recent search',
+
+              onPressed: () {
+                _deleteRecentSearch(search);
+              },
+
+              visualDensity: VisualDensity.compact,
+
+              padding: EdgeInsets.zero,
+
+              constraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
+
+              icon: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: context.secondaryTextColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 
   // ============================================================
   // RESET
   // ============================================================
 
-  void _resetFilter() {
-    _employeeSearchTimer?.cancel();
+  // void _resetFilter() {
+  //   _employeeSearchTimer?.cancel();
 
-    setState(() {
-      // ----------------------------------------
-      // RESET TO LOGIN EMPLOYEE
-      // ----------------------------------------
+  //   setState(() {
+  //     // ----------------------------------------
+  //     // RESET TO LOGIN EMPLOYEE
+  //     // ----------------------------------------
 
-      _selectedEmployeeId = _loginEmployeeId;
+  //     _selectedEmployeeId = _loginEmployeeId;
 
-      _selectedEmployeeName = _loginEmployeeName;
+  //     _selectedEmployeeName = _loginEmployeeName;
 
-      _employeeController.text = _loginEmployeeName;
+  //     _employeeController.text = _loginEmployeeName;
 
-      _selectedDate = DateTime.now();
+  //     _selectedDate = DateTime.now();
 
-      _showEmployeeList = false;
+  //     _showEmployeeList = false;
 
-      _filterExpanded = false;
-    });
+  //     _filterExpanded = false;
+  //   });
 
-    context.read<EmployeeOutputBloc>().add(
-      const ClearEmployeeSuggestionsEvent(),
-    );
+  //   context.read<EmployeeOutputBloc>().add(
+  //     const ClearEmployeeSuggestionsEvent(),
+  //   );
 
-    FocusScope.of(context).unfocus();
+  //   FocusScope.of(context).unfocus();
 
-    _fetchActivities();
-  }
+  //   _fetchActivities();
+  // }
+
+
+
+// ============================================================
+// RESET FILTER
+// ============================================================
+
+void _resetFilter() {
+  if (!mounted) return;
+
+  _employeeSearchTimer?.cancel();
+
+  FocusScope.of(context).unfocus();
+
+  setState(() {
+    // Restore login employee.
+    _selectedEmployeeId = _loginEmployeeId;
+
+    _selectedEmployeeName = _loginEmployeeName;
+
+    _employeeController.text = _loginEmployeeName;
+
+    // Restore today's date.
+    _selectedDate = DateTime.now();
+
+    _showEmployeeList = false;
+
+    _filterExpanded = false;
+  });
+
+  context.read<EmployeeOutputBloc>().add(
+    const ClearEmployeeSuggestionsEvent(),
+  );
+
+  // Reload default report.
+  _fetchActivities();
+}
+
+
 
   // ============================================================
   // COUNT
@@ -513,126 +1577,320 @@ class _EmployeeActivityReportPageState
   // EMPLOYEE LIST
   // ============================================================
 
-  Widget _buildEmployeeList(EmployeeOutputState state) {
-    if (state.employeeLoading) {
-      return Padding(
-        padding: EdgeInsets.only(top: 6),
-        child: LinearProgressIndicator(
-          minHeight: 2,
-          color: context.primaryColor,
-        ),
-      );
-    }
+  // Widget _buildEmployeeList(EmployeeOutputState state) {
+  //   if (state.employeeLoading) {
 
-    if (!_showEmployeeList) {
-      return const SizedBox.shrink();
-    }
 
-    if (state.employees.isEmpty) {
-      return Container(
-        margin: const EdgeInsets.only(top: 5),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: context.appColors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.person_search_outlined,
-              size: 18,
-              color: context.secondaryTextColor,
-            ),
-            SizedBox(width: 7),
-            Text(
+      
+  //     return Padding(
+  //       padding: EdgeInsets.only(top: 6),
+  //       child: LinearProgressIndicator(
+  //         minHeight: 2,
+  //         color: context.primaryColor,
+  //       ),
+  //     );
+  //   }
+
+  //   if (!_showEmployeeList) {
+  //     return const SizedBox.shrink();
+  //   }
+
+  //   if (state.employees.isEmpty) {
+  //     return Container(
+  //       margin: const EdgeInsets.only(top: 5),
+  //       padding: const EdgeInsets.all(10),
+  //       decoration: BoxDecoration(
+  //         color: context.appColors.surfaceContainerHighest,
+  //         borderRadius: BorderRadius.circular(8),
+  //       ),
+  //       child: Row(
+  //         children: [
+  //           Icon(
+  //             Icons.person_search_outlined,
+  //             size: 18,
+  //             color: context.secondaryTextColor,
+  //           ),
+  //           SizedBox(width: 7),
+  //           Text(
+  //             'No employee found',
+  //             style: AppTextStyles.labelSmall.copyWith(
+  //               color: context.secondaryTextColor,
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //     );
+  //   }
+
+  //   return Container(
+  //     margin: const EdgeInsets.only(top: 5),
+  //     constraints: const BoxConstraints(maxHeight: 180),
+  //     decoration: BoxDecoration(
+  //       color: context.cardBackgroundColor,
+  //       borderRadius: BorderRadius.circular(9),
+  //       border: Border.all(color: context.borderColor),
+  //     ),
+  //     child: ListView.separated(
+  //       shrinkWrap: true,
+  //       padding: EdgeInsets.zero,
+  //       itemCount: state.employees.length,
+  //       separatorBuilder: (_, __) => const Divider(height: 1),
+  //       itemBuilder: (context, index) {
+  //         final AssignEmployee employee = state.employees[index];
+
+  //         final String id = employee.fldId.toString().trim();
+
+  //         final String name = employee.fldAdmName.trim();
+
+  //         if (name.isEmpty) {
+  //           return const SizedBox.shrink();
+  //         }
+
+  //         final bool selected = id == _selectedEmployeeId;
+
+  //         return InkWell(
+  //           onTap: () => _selectEmployee(employee),
+  //           child: Padding(
+  //             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+  //             child: Row(
+  //               children: [
+  //                 CircleAvatar(
+  //                   radius: 14,
+  //                   backgroundColor: context.primaryColor.withValues(
+  //                     alpha: 0.08,
+  //                   ),
+  //                   child: Text(
+  //                     name[0].toUpperCase(),
+  //                     style: AppTextStyles.labelSmall.copyWith(
+  //                       color: context.primaryColor,
+  //                     ),
+  //                   ),
+  //                 ),
+  //                 const SizedBox(width: 8),
+  //                 Expanded(
+  //                   child: Text(
+  //                     name,
+  //                     maxLines: 1,
+  //                     overflow: TextOverflow.ellipsis,
+  //                     style: AppTextStyles.buttonSmall.copyWith(
+  //                       fontWeight: selected
+  //                           ? FontWeight.w700
+  //                           : FontWeight.w500,
+  //                       color: context.primaryTextColor,
+  //                     ),
+  //                   ),
+  //                 ),
+  //                 if (selected)
+  //                   Icon(
+  //                     Icons.check_circle_rounded,
+  //                     size: 17,
+  //                     color: context.primaryColor,
+  //                   )
+  //                 else
+  //                   Icon(
+  //                     Icons.chevron_right_rounded,
+  //                     size: 17,
+  //                     color: context.secondaryTextColor,
+  //                   ),
+  //               ],
+  //             ),
+  //           ),
+  //         );
+  //       },
+  //     ),
+  //   );
+  // }
+
+
+
+Widget _buildEmployeeList(EmployeeOutputState state) {
+  // ==========================================================
+  // CHECK EMPLOYEE SUGGESTIONS VISIBILITY
+  // ==========================================================
+
+  if (!_filterExpanded ||
+      !_showEmployeeList ||
+      _showRecentSearches ||
+      !_employeeFocusNode.hasFocus) {
+    return const SizedBox.shrink();
+  }
+
+  // ==========================================================
+  // LOADING
+  // ==========================================================
+
+  if (state.employeeLoading) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: LinearProgressIndicator(
+        minHeight: 2,
+        color: context.primaryColor,
+      ),
+    );
+  }
+
+  // ==========================================================
+  // EMPTY EMPLOYEE LIST
+  // ==========================================================
+
+  if (state.employees.isEmpty) {
+    return Container(
+      margin: const EdgeInsets.only(top: 5),
+
+      padding: const EdgeInsets.all(10),
+
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+
+      child: Row(
+        children: [
+          Icon(
+            Icons.person_search_outlined,
+            size: 18,
+            color: context.secondaryTextColor,
+          ),
+
+          const SizedBox(width: 7),
+
+          Expanded(
+            child: Text(
               'No employee found',
+
               style: AppTextStyles.labelSmall.copyWith(
                 color: context.secondaryTextColor,
               ),
             ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(top: 5),
-      constraints: const BoxConstraints(maxHeight: 180),
-      decoration: BoxDecoration(
-        color: context.cardBackgroundColor,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: context.borderColor),
-      ),
-      child: ListView.separated(
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        itemCount: state.employees.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final AssignEmployee employee = state.employees[index];
-
-          final String id = employee.fldId.toString().trim();
-
-          final String name = employee.fldAdmName.trim();
-
-          if (name.isEmpty) {
-            return const SizedBox.shrink();
-          }
-
-          final bool selected = id == _selectedEmployeeId;
-
-          return InkWell(
-            onTap: () => _selectEmployee(employee),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: context.primaryColor.withValues(
-                      alpha: 0.08,
-                    ),
-                    child: Text(
-                      name[0].toUpperCase(),
-                      style: AppTextStyles.labelSmall.copyWith(
-                        color: context.primaryColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.buttonSmall.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: context.primaryTextColor,
-                      ),
-                    ),
-                  ),
-                  if (selected)
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 17,
-                      color: context.primaryColor,
-                    )
-                  else
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 17,
-                      color: context.secondaryTextColor,
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
+
+  // ==========================================================
+  // EMPLOYEE SUGGESTIONS
+  // ==========================================================
+
+  return Container(
+    margin: const EdgeInsets.only(top: 5),
+
+    constraints: const BoxConstraints(
+      maxHeight: 180,
+    ),
+
+    decoration: BoxDecoration(
+      color: context.cardBackgroundColor,
+
+      borderRadius: BorderRadius.circular(9),
+
+      border: Border.all(
+        color: context.borderColor,
+      ),
+    ),
+
+    child: ListView.separated(
+      shrinkWrap: true,
+
+      padding: EdgeInsets.zero,
+
+      itemCount: state.employees.length,
+
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1),
+
+      itemBuilder: (context, index) {
+        final AssignEmployee employee =
+            state.employees[index];
+
+        final String id =
+            employee.fldId.toString().trim();
+
+        final String name =
+            employee.fldAdmName.trim();
+
+        if (id.isEmpty ||
+            name.isEmpty ||
+            id == '0' ||
+            id.toLowerCase() == 'null' ||
+            name.toLowerCase() == 'null') {
+          return const SizedBox.shrink();
+        }
+
+        final bool selected =
+            id == _selectedEmployeeId;
+
+        return InkWell(
+          onTap: () => _selectEmployee(employee),
+
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
+
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 14,
+
+                  backgroundColor:
+                      context.primaryColor.withValues(
+                    alpha: 0.08,
+                  ),
+
+                  child: Text(
+                    name[0].toUpperCase(),
+
+                    style:
+                        AppTextStyles.labelSmall.copyWith(
+                      color: context.primaryColor,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                Expanded(
+                  child: Text(
+                    name,
+
+                    maxLines: 1,
+
+                    overflow: TextOverflow.ellipsis,
+
+                    style:
+                        AppTextStyles.buttonSmall.copyWith(
+                      fontWeight: selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+
+                      color: context.primaryTextColor,
+                    ),
+                  ),
+                ),
+
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.chevron_right_rounded,
+
+                  size: 17,
+
+                  color: selected
+                      ? context.primaryColor
+                      : context.secondaryTextColor,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+
 
   // ============================================================
   // FILTER UI
@@ -737,40 +1995,113 @@ class _EmployeeActivityReportPageState
                         title: 'Employee',
                       ),
                       const SizedBox(height: 4),
-                      TextField(
-                        controller: _employeeController,
-                        focusNode: _employeeFocusNode,
-                        onTap: _onEmployeeFieldTap,
-                        onChanged: _searchEmployee,
-                        style: AppTextStyles.input,
-                        decoration: InputDecoration(
-                          hintText: 'Search employee',
-                          filled: true,
-                          fillColor: context.appColors.surfaceContainerHighest,
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-                            size: 18,
-                            color: context.primaryColor,
-                          ),
-                          suffixIcon: _employeeController.text.isNotEmpty
-                              ? IconButton(
-                                  onPressed: _clearEmployee,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(Icons.close_rounded, size: 17),
-                                )
-                              : null,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          border: _inputBorder(),
-                          enabledBorder: _inputBorder(),
-                          focusedBorder: _inputBorder(
-                            color: context.primaryColor,
+
+
+
+                      // TextField(
+                      //   controller: _employeeController,
+                      //   focusNode: _employeeFocusNode,
+                      //   onTap: _onEmployeeFieldTap,
+                      //   onChanged: _searchEmployee,
+                      //   style: AppTextStyles.input,
+                      //   decoration: InputDecoration(
+                      //     hintText: 'Search employee',
+                      //     filled: true,
+                      //     fillColor: context.appColors.surfaceContainerHighest,
+                      //     prefixIcon: Icon(
+                      //       Icons.search_rounded,
+                      //       size: 18,
+                      //       color: context.primaryColor,
+                      //     ),
+                      //     suffixIcon: _employeeController.text.isNotEmpty
+                      //         ? IconButton(
+                      //             onPressed: _clearEmployee,
+                      //             visualDensity: VisualDensity.compact,
+                      //             icon: Icon(Icons.close_rounded, size: 17),
+                      //           )
+                      //         : null,
+                      //     isDense: true,
+                      //     contentPadding: const EdgeInsets.symmetric(
+                      //       horizontal: 10,
+                      //       vertical: 10,
+                      //     ),
+                      //     border: _inputBorder(),
+                      //     enabledBorder: _inputBorder(),
+                      //     focusedBorder: _inputBorder(
+                      //       color: context.primaryColor,
+                      //     ),
+                      //   ),
+                      // ),
+
+
+                        TextField(
+                          controller: _employeeController,
+
+                          focusNode: _employeeFocusNode,
+
+                          onTap: _onEmployeeFieldTap,
+
+                          onChanged: _searchEmployee,
+
+                          textInputAction: TextInputAction.search,
+
+                          onSubmitted: (_) {
+                            _searchReport();
+                          },
+
+                          style: AppTextStyles.input,
+
+                          decoration: InputDecoration(
+                            hintText: 'Search employee',
+
+                            filled: true,
+
+                            fillColor:
+                                context.appColors.surfaceContainerHighest,
+
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: context.primaryColor,
+                            ),
+
+                            suffixIcon: _employeeController.text.isNotEmpty
+                                ? IconButton(
+                                    tooltip: 'Clear employee',
+
+                                    onPressed: _clearEmployee,
+
+                                    visualDensity: VisualDensity.compact,
+
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 17,
+                                    ),
+                                  )
+                                : null,
+
+                            isDense: true,
+
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+
+                            border: _inputBorder(),
+
+                            enabledBorder: _inputBorder(),
+
+                            focusedBorder: _inputBorder(
+                              color: context.primaryColor,
+                            ),
                           ),
                         ),
-                      ),
+
+                      // ============================================================
+                      // RECENT SEARCHES
+                      // ============================================================
+
+                      _buildRecentSearches(),
 
                       _buildEmployeeList(employeeState),
 
@@ -944,7 +2275,22 @@ class _EmployeeActivityReportPageState
 
           return Column(
             children: [
-              _buildFilter(),
+             // _buildFilter(),
+
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (
+                    (MediaQuery.sizeOf(context).height -
+                    MediaQuery.viewInsetsOf(context).bottom -
+                    MediaQuery.paddingOf(context).top -
+                    kToolbarHeight) * 0.80
+                  ).clamp(0.0, 500.0).toDouble(),
+                ),
+
+                child: SingleChildScrollView(
+                  child: _buildFilter(),
+                ),
+              ),
 
               const SizedBox(height: 4),
 

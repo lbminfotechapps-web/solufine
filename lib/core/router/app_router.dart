@@ -255,6 +255,7 @@ class AppRouter {
  
    static const String runningExpense = '/runningExpense';
 
+   static const String nearbyDealers = '/nearbyDealers';
 
 
   static final GoRouter router = GoRouter(
@@ -1297,6 +1298,24 @@ GoRoute(
           return const DealerListScreen();
         },
       ),
+
+
+
+        //   GoRoute(
+        //   path: 'nearbyDealers',
+        //   name: 'nearbyDealers',
+        //   builder: (context, state) {
+        //     return const DealerListScreen();
+        //   },
+        // ),
+
+        GoRoute(
+          path: nearbyDealers,
+          name: 'nearbyDealers',
+          builder: (context, state) {
+            return const DealerListScreen();
+          },
+        ),
 
       GoRoute(
         path: contactUs,

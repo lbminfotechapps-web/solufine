@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/caller_id/caller_id_service.dart';
 import 'package:solufine/core/caller_id/caller_id_settings_page.dart';
 import 'package:solufine/core/caller_id/dealer_caller_data.dart';
@@ -51,12 +53,177 @@ class _DealerListScreenState extends State<DealerListScreen> {
 
   final GlobalKey _dealerWhatsAppKey = GlobalKey();
 
+  // ==============================================
+// FUTURE DEALER BUTTON VISIBILITY
+// ==============================================
+
+  bool _showFutureDealerButton = false;
+
   bool _dealerTutorialRequested = false;
   final TextEditingController _searchController = TextEditingController();
   bool _isInitialLoading = true;
   Timer? _searchDebounce;
   AppLifecycleListener? _callerSetupListener;
   bool _settingUpCallerId = false;
+
+
+// ============================================================
+// GET FUTURE DEALER BUTTON VISIBILITY
+// ============================================================
+
+Future<void> _fetchFutureDealerVisibility() async {
+  bool isVisible = false;
+
+  try {
+    debugPrint(
+      '========================================',
+    );
+
+    debugPrint(
+      'FUTURE DEALER VISIBILITY API STARTED',
+    );
+
+    // ==========================================
+    // CALL API USING EXISTING DIO CLIENT
+    // ==========================================
+
+    final response = await DioClient().client.get(
+      ApiClient.getHideMenuAxis,
+    );
+
+    debugPrint(
+      'API STATUS CODE: ${response.statusCode}',
+    );
+
+    debugPrint(
+      'API RESPONSE: ${response.data}',
+    );
+
+    // ==========================================
+    // CHECK HTTP STATUS
+    // ==========================================
+
+    if (response.statusCode != 200) {
+      debugPrint('API HTTP STATUS FAILED');
+      return;
+    }
+
+    // ==========================================
+    // PARSE API RESPONSE
+    // ==========================================
+
+    dynamic data = response.data;
+
+    if (data is String) {
+      data = jsonDecode(data);
+    }
+
+    if (data is! Map) {
+      debugPrint('INVALID API RESPONSE');
+      return;
+    }
+
+    // ==========================================
+    // CHECK API STATUS
+    // ==========================================
+
+    final status = data['status']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+
+    if (status != 'true' && status != '1') {
+      debugPrint('API STATUS FALSE');
+      return;
+    }
+
+    // ==========================================
+    // GET RESULT
+    // ==========================================
+
+    final result = data['result'];
+
+    if (result is! List || result.isEmpty) {
+      debugPrint('API RESULT EMPTY OR INVALID');
+      return;
+    }
+
+    final firstRecord = result.first;
+
+    if (firstRecord is! Map) {
+      debugPrint('INVALID RESULT RECORD');
+      return;
+    }
+
+    // ==========================================
+    // GET HIDE MENU AXIS
+    // ==========================================
+
+    final hideMenuAxis =
+        firstRecord['fld_hide_menu_axis']
+                ?.toString()
+                .trim() ??
+            '0';
+
+    debugPrint(
+      'FLD_HIDE_MENU_AXIS: $hideMenuAxis',
+    );
+
+    // ==========================================
+    // MAIN CONDITION
+    //
+    // 1 = SHOW BUTTON
+    // 0 = HIDE BUTTON
+    // ==========================================
+
+    isVisible = hideMenuAxis == '1';
+
+    debugPrint(
+      'FUTURE DEALER BUTTON VISIBLE: $isVisible',
+    );
+
+  } on DioException catch (error) {
+
+    debugPrint(
+      'FUTURE DEALER DIO ERROR: ${error.message}',
+    );
+
+    debugPrint(
+      'FUTURE DEALER ERROR RESPONSE: '
+      '${error.response?.data}',
+    );
+
+  } catch (error, stackTrace) {
+
+    debugPrint(
+      'FUTURE DEALER ERROR: $error',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+
+  } finally {
+
+    if (mounted) {
+      setState(() {
+        _showFutureDealerButton = isVisible;
+      });
+
+      debugPrint(
+        'FINAL FUTURE DEALER VISIBILITY: '
+        '$_showFutureDealerButton',
+      );
+    }
+
+    debugPrint(
+      '========================================',
+    );
+  }
+}
+
+
+
 
   Future<void> _enableLiveCallerId() async {
     if (_settingUpCallerId) return;
@@ -84,20 +251,69 @@ class _DealerListScreenState extends State<DealerListScreen> {
   bool _isLoadingMore = false;
   bool _hasMore = true;
   bool _isOpeningDirections = false;
-  @override
-  void initState() {
-    super.initState();
-    if (CallerIdService.isAndroid) {
-      _callerSetupListener = AppLifecycleListener(onResume: () {
-        if (mounted) setState(() {});
-      });
-    }
 
-    _loadDealers(searchKey: '', startLimit: 0, isLoadMore: false);
 
-    // Listen for search changes
-    _searchController.addListener(_onSearchChanged);
+  // @override
+  // void initState() {
+  //   super.initState();
+  //   if (CallerIdService.isAndroid) {
+  //     _callerSetupListener = AppLifecycleListener(onResume: () {
+  //       if (mounted) setState(() {});
+  //     });
+  //   }
+
+  //   _loadDealers(searchKey: '', startLimit: 0, isLoadMore: false);
+
+  //   // Listen for search changes
+  //   _searchController.addListener(_onSearchChanged);
+  // }
+
+
+
+@override
+void initState() {
+  super.initState();
+
+  // ==============================================
+  // EXISTING CALLER ID LIFECYCLE LISTENER
+  // ==============================================
+
+  if (CallerIdService.isAndroid) {
+    _callerSetupListener = AppLifecycleListener(
+      onResume: () {
+        if (mounted) {
+          setState(() {});
+        }
+      },
+    );
   }
+
+  // ==============================================
+  // NEW: FETCH FUTURE DEALER BUTTON VISIBILITY
+  // ==============================================
+
+  _fetchFutureDealerVisibility();
+
+  // ==============================================
+  // EXISTING DEALER LIST API
+  // ==============================================
+
+  _loadDealers(
+    searchKey: '',
+    startLimit: 0,
+    isLoadMore: false,
+  );
+
+  // ==============================================
+  // EXISTING SEARCH LISTENER
+  // ==============================================
+
+  _searchController.addListener(
+    _onSearchChanged,
+  );
+}
+
+
 
   void _showDealerTutorialIfNeeded() {
     // Already requested during this screen lifecycle.
@@ -734,148 +950,266 @@ class _DealerListScreenState extends State<DealerListScreen> {
 
                   return Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+
+
+
+
+                    // Padding(
+                    //     padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                        
-                       
-                       
-                        // child: Row(
-                        //   children: [
-                        //     Expanded(
-                        //       child: Text(
-                        //         _searchText.isEmpty
-                        //             ? 'Your dealers'
-                        //             : 'Search results',
-                        //         style: AppTextStyles.sectionTitle.copyWith(
-                        //           letterSpacing: -0.4,
-                        //           color: context.primaryTextColor,
-                        //         ),
-                        //       ),
-                        //     ),
+                    //   child: Row(
+                    //     children: [
+                    //       // EXISTING TITLE
+                    //       Expanded(
+                    //         child: Text(
+                    //           _searchText.isEmpty
+                    //               ? 'Your dealers'
+                    //               : 'Search results',
+                    //           style: AppTextStyles.sectionTitle.copyWith(
+                    //             letterSpacing: -0.4,
+                    //             color: context.primaryTextColor,
+                    //           ),
+                    //         ),
+                    //       ),
 
-                            
+                    //       // EXISTING DEALER COUNT
+                    //       Container(
+                    //         padding: const EdgeInsets.symmetric(
+                    //           horizontal: 10,
+                    //           vertical: 5,
+                    //         ),
+                    //         decoration: BoxDecoration(
+                    //           color: context.primaryColor.withValues(
+                    //             alpha: 0.08,
+                    //           ),
+                    //           borderRadius: BorderRadius.circular(8),
+                    //         ),
+                    //         child: Text(
+                    //           '${dealers.length}',
+                    //           style: AppTextStyles.buttonSmall.copyWith(
+                    //             color: context.primaryColor,
+                    //           ),
+                    //         ),
+                    //       ),
 
-                        //     Container(
-                        //       padding: const EdgeInsets.symmetric(
-                        //         horizontal: 10,
-                        //         vertical: 5,
-                        //       ),
-                        //       decoration: BoxDecoration(
-                        //         color: context.primaryColor.withValues(
-                        //           alpha: 0.08,
-                        //         ),
-                        //         borderRadius: BorderRadius.circular(8),
-                        //       ),
-                        //       child: Text(
-                        //         '${dealers.length}',
-                        //         style: AppTextStyles.buttonSmall.copyWith(
-                        //           color: context.primaryColor,
-                        //         ),
-                        //       ),
-                        //     ),
-                        //   ],
-                        // ),
+                    //       const SizedBox(width: 8),
+
+                    //       // ==========================================
+                    //       // NEW: FUTURE DEALER BUTTON
+                    //       // ==========================================
+
+                    //       ElevatedButton.icon(
+                    //         onPressed: () async {
+                    //           final dealer = await context
+                    //               .pushNamed<FutureDealerEntity>('futureDealer');
+                    //           if (!context.mounted || dealer == null) return;
+
+                    //           context.pushNamed('dealrFollowUpAdd', extra: dealer);
+                    //         },
+
+                    //         icon: const Icon(
+                    //           Icons.storefront_outlined,
+                    //           size: 16,
+                    //         ),
+
+                    //         label: Text(
+                    //           'Future Dealer',
+                    //           style: AppTextStyles.buttonSmall.copyWith(
+                    //             color: Colors.white,
+                    //           ),
+                    //         ),
+
+                    //         style: ElevatedButton.styleFrom(
+                    //           backgroundColor: context.primaryColor,
+                    //           foregroundColor: Colors.white,
+                    //           elevation: 0,
+
+                    //           minimumSize: const Size(0, 34),
+
+                    //           padding: const EdgeInsets.symmetric(
+                    //             horizontal: 10,
+                    //             vertical: 8,
+                    //           ),
+
+                    //           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+                    //           shape: RoundedRectangleBorder(
+                    //             borderRadius: BorderRadius.circular(8),
+                    //           ),
+                    //         ),
+                    //       ),
+
+                    //       // ==========================================
+                    //       // END FUTURE DEALER BUTTON
+                    //       // ==========================================
+                    //     ],
+                    //   ),
+
+                      
+                    // ),
 
 
-                      child: Row(
-                        children: [
-                          // EXISTING TITLE
-                          Expanded(
-                            child: Text(
-                              _searchText.isEmpty
-                                  ? 'Your dealers'
-                                  : 'Search results',
-                              style: AppTextStyles.sectionTitle.copyWith(
-                                letterSpacing: -0.4,
-                                color: context.primaryTextColor,
+
+
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  10,
+                                  20,
+                                  12,
+                                ),
+
+                                child: Row(
+                                  children: [
+
+                                    // ==========================================
+                                    // EXISTING TITLE
+                                    // ==========================================
+
+                                    Expanded(
+                                      child: Text(
+                                        _searchText.isEmpty
+                                            ? 'Your dealers'
+                                            : 'Search results',
+
+                                        style: AppTextStyles.sectionTitle.copyWith(
+                                          letterSpacing: -0.4,
+                                          color: context.primaryTextColor,
+                                        ),
+                                      ),
+                                    ),
+
+                                    // ==========================================
+                                    // EXISTING DEALER COUNT
+                                    // ==========================================
+
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+
+                                      decoration: BoxDecoration(
+                                        color: context.primaryColor.withValues(
+                                          alpha: 0.08,
+                                        ),
+
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+
+                                      child: Text(
+                                        '${dealers.length}',
+
+                                        style: AppTextStyles.buttonSmall.copyWith(
+                                          color: context.primaryColor,
+                                        ),
+                                      ),
+                                    ),
+
+                                    // ==========================================
+                                    // NEW: CONDITIONAL FUTURE DEALER BUTTON
+                                    // ==========================================
+
+                                    if (_showFutureDealerButton) ...[
+
+                                      const SizedBox(width: 8),
+
+                                      ElevatedButton.icon(
+
+                                        // ======================================
+                                        // EXISTING NAVIGATION
+                                        // ======================================
+
+                                        onPressed: () async {
+                                          final dealer = await context
+                                              .pushNamed<FutureDealerEntity>(
+                                            'futureDealer',
+                                          );
+
+                                          if (!context.mounted ||
+                                              dealer == null) {
+                                            return;
+                                          }
+
+                                          context.pushNamed(
+                                            'dealrFollowUpAdd',
+                                            extra: dealer,
+                                          );
+                                        },
+
+                                        // ======================================
+                                        // EXISTING ICON
+                                        // ======================================
+
+                                        icon: const Icon(
+                                          Icons.storefront_outlined,
+                                          size: 16,
+                                        ),
+
+                                        // ======================================
+                                        // EXISTING LABEL
+                                        // ======================================
+
+                                        label: Text(
+                                          'Future Dealer',
+
+                                          style: AppTextStyles.buttonSmall.copyWith(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+
+                                        // ======================================
+                                        // EXISTING BUTTON DESIGN
+                                        // ======================================
+
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: context.primaryColor,
+
+                                          foregroundColor: Colors.white,
+
+                                          elevation: 0,
+
+                                          minimumSize: const Size(0, 34),
+
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 8,
+                                          ),
+
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+
+                                    // ==========================================
+                                    // END FUTURE DEALER BUTTON
+                                    // ==========================================
+
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-
-                          // EXISTING DEALER COUNT
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.primaryColor.withValues(
-                                alpha: 0.08,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${dealers.length}',
-                              style: AppTextStyles.buttonSmall.copyWith(
-                                color: context.primaryColor,
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(width: 8),
-
-                          // ==========================================
-                          // NEW: FUTURE DEALER BUTTON
-                          // ==========================================
-
-                          ElevatedButton.icon(
-                            onPressed: () async {
-                              final dealer = await context
-                                  .pushNamed<FutureDealerEntity>('futureDealer');
-                              if (!context.mounted || dealer == null) return;
-
-                              context.pushNamed('dealrFollowUpAdd', extra: dealer);
-                            },
-
-                            icon: const Icon(
-                              Icons.storefront_outlined,
-                              size: 16,
-                            ),
-
-                            label: Text(
-                              'Future Dealer',
-                              style: AppTextStyles.buttonSmall.copyWith(
-                                color: Colors.white,
-                              ),
-                            ),
-
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: context.primaryColor,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-
-                              minimumSize: const Size(0, 34),
-
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          ),
-
-                          // ==========================================
-                          // END FUTURE DEALER BUTTON
-                          // ==========================================
-                        ],
-                      ),
-
-                        
 
 
-                      ),
                       Expanded(
                         child: dealers.isEmpty
                             ? _buildEmptyView()
+
                             : RefreshIndicator(
                                 onRefresh: () async {
+                                   // NEW: REFRESH BUTTON VISIBILITY
+
+                                   await _fetchFutureDealerVisibility();
                                   _loadDealers();
                                 },
+
+
+                                
                                 child: ListView.builder(
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
@@ -921,6 +1255,9 @@ class _DealerListScreenState extends State<DealerListScreen> {
                                   },
                                 ),
                               ),
+
+
+
                       ),
                     ],
                   );
@@ -2014,7 +2351,7 @@ Future<void> _handleDealerCall(
                       child: _reportAction(
                         context,
                         'Ledger',
-                        'leader',
+                        'ledger',
                         Icons.menu_book_outlined,
                       ),
                     ),

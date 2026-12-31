@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:solufine/core/api_constant/api_client.dart';
+import 'package:solufine/core/api_constant/dio_client.dart';
 import 'package:solufine/core/theme/typography/app_text_styles.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -63,6 +66,14 @@ class _AddDealerVisitPageState extends State<AddDealerVisitPage> {
   Color get lightGreen => context.primaryColor.withValues(alpha: 0.1);
   Color get backgroundColor => context.backgroundColor;
   Color get textColor => context.primaryTextColor;
+
+
+  
+// ==============================================
+// FUTURE DEALER BUTTON VISIBILITY
+// ==============================================
+
+  bool _showFutureDealerButton = false;
 
   // =====================================================
 // SPEECH TO TEXT VARIABLES
@@ -248,6 +259,7 @@ bool get _remarkDisabled =>
   );
 
     dealerVisitBloc = sl<AddDealerVisitBlock>();
+    _fetchFutureDealerVisibility(); // ADD THIS LINE
 
     _loadUserId();
     _loadDeviceData();
@@ -1853,16 +1865,175 @@ Future<void> _stopListening() async {
   // }
 
 
+
+Future<void> _fetchFutureDealerVisibility() async {
+  bool isVisible = false;
+
+  try {
+    debugPrint(
+      '========================================',
+    );
+
+    debugPrint(
+      'FUTURE DEALER VISIBILITY API STARTED',
+    );
+
+    // ==========================================
+    // CALL API USING EXISTING DIO CLIENT
+    // ==========================================
+
+    final response = await DioClient().client.get(
+      ApiClient.getHideMenuAxis,
+    );
+
+    debugPrint(
+      'API STATUS CODE: ${response.statusCode}',
+    );
+
+    debugPrint(
+      'API RESPONSE: ${response.data}',
+    );
+
+    // ==========================================
+    // CHECK HTTP STATUS
+    // ==========================================
+
+    if (response.statusCode != 200) {
+      debugPrint('API HTTP STATUS FAILED');
+      return;
+    }
+
+    // ==========================================
+    // PARSE API RESPONSE
+    // ==========================================
+
+    dynamic data = response.data;
+
+    if (data is String) {
+      data = jsonDecode(data);
+    }
+
+    if (data is! Map) {
+      debugPrint('INVALID API RESPONSE');
+      return;
+    }
+
+    // ==========================================
+    // CHECK API STATUS
+    // ==========================================
+
+    final status = data['status']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+
+    if (status != 'true' && status != '1') {
+      debugPrint('API STATUS FALSE');
+      return;
+    }
+
+    // ==========================================
+    // GET RESULT
+    // ==========================================
+
+    final result = data['result'];
+
+    if (result is! List || result.isEmpty) {
+      debugPrint('API RESULT EMPTY OR INVALID');
+      return;
+    }
+
+    final firstRecord = result.first;
+
+    if (firstRecord is! Map) {
+      debugPrint('INVALID RESULT RECORD');
+      return;
+    }
+
+    // ==========================================
+    // GET HIDE MENU AXIS
+    // ==========================================
+
+    final hideMenuAxis =
+        firstRecord['fld_hide_menu_axis']
+                ?.toString()
+                .trim() ??
+            '0';
+
+    debugPrint(
+      'FLD_HIDE_MENU_AXIS: $hideMenuAxis',
+    );
+
+    // ==========================================
+    // MAIN CONDITION
+    //
+    // 1 = SHOW BUTTON
+    // 0 = HIDE BUTTON
+    // ==========================================
+
+    isVisible = hideMenuAxis == '1';
+
+    debugPrint(
+      'FUTURE DEALER BUTTON VISIBLE: $isVisible',
+    );
+
+  } on DioException catch (error) {
+
+    debugPrint(
+      'FUTURE DEALER DIO ERROR: ${error.message}',
+    );
+
+    debugPrint(
+      'FUTURE DEALER ERROR RESPONSE: '
+      '${error.response?.data}',
+    );
+
+  } catch (error, stackTrace) {
+
+    debugPrint(
+      'FUTURE DEALER ERROR: $error',
+    );
+
+    debugPrintStack(
+      stackTrace: stackTrace,
+    );
+
+  } finally {
+
+    if (mounted) {
+      setState(() {
+        _showFutureDealerButton = isVisible;
+      });
+
+      debugPrint(
+        'FINAL FUTURE DEALER VISIBILITY: '
+        '$_showFutureDealerButton',
+      );
+    }
+
+    debugPrint(
+      '========================================',
+    );
+  }
+}
+
+
  // ==========================================================
 // OPEN AI REMARK ASSISTANT
 // ==========================================================
 
 Future<void> _openRemarkAiAssistant() async {
 
-  if (!mounted || _remarkDisabled) {
-    return;
-  }
+  // if (!mounted || _remarkDisabled) {
+  //   return;
+  // }
 
+if (!mounted ||
+    _disposed ||
+    !_showFutureDealerButton ||
+    _remarkDisabled) {
+  return;
+}
   // ==========================================================
   // GET EXISTING REMARK
   // ==========================================================
@@ -2735,73 +2906,147 @@ Widget _buildRemarkField() {
             // AI ASSIST BUTTON AND CHARACTER COUNTER
             // ==================================================
 
-            Padding(
 
-              padding: const EdgeInsets.symmetric(
 
-                horizontal: 10,
 
-                vertical: 7,
-              ),
+            // Padding(
 
-              child: ValueListenableBuilder<TextEditingValue>(
+            //   padding: const EdgeInsets.symmetric(
 
-                valueListenable: remarkController,
+            //     horizontal: 10,
 
-                builder: (context, value, child) {
+            //     vertical: 7,
+            //   ),
 
-                  final bool hasText =
-                      value.text.trim().isNotEmpty;
+            //   child: ValueListenableBuilder<TextEditingValue>(
 
-                  final int characterCount =
-                      value.text.characters.length;
+            //     valueListenable: remarkController,
 
-                  return Row(
+            //     builder: (context, value, child) {
 
-                    children: [
+            //       final bool hasText =
+            //           value.text.trim().isNotEmpty;
 
-                      // ========================================
-                      // AI ASSIST BUTTON
-                      // ========================================
+            //       final int characterCount =
+            //           value.text.characters.length;
 
-                      RemarkAiButton(
+            //       return Row(
 
-                        onPressed: disabled || !hasText
+            //         children: [
 
-                            ? null
+            //           // ========================================
+            //           // AI ASSIST BUTTON
+            //           // ========================================
 
-                            : _openRemarkAiAssistant,
-                      ),
+            //           RemarkAiButton(
 
-                      const Spacer(),
+            //             onPressed: disabled || !hasText
 
-                      // ========================================
-                      // CHARACTER COUNTER
-                      // ========================================
+            //                 ? null
 
-                      Text(
+            //                 : _openRemarkAiAssistant,
+            //           ),
 
-                        '$characterCount/$_descriptionLimit',
+            //           const Spacer(),
 
-                        style: TextStyle(
+            //           // ========================================
+            //           // CHARACTER COUNTER
+            //           // ========================================
 
-                          fontSize: 11,
+            //           Text(
 
-                          fontWeight: FontWeight.w500,
+            //             '$characterCount/$_descriptionLimit',
 
-                          color: characterCount >=
-                                  _descriptionLimit
+            //             style: TextStyle(
 
-                              ? Colors.red
+            //               fontSize: 11,
 
-                              : context.secondaryTextColor,
+            //               fontWeight: FontWeight.w500,
+
+            //               color: characterCount >=
+            //                       _descriptionLimit
+
+            //                   ? Colors.red
+
+            //                   : context.secondaryTextColor,
+            //             ),
+            //           ),
+            //         ],
+            //       );
+            //     },
+            //   ),
+            // ),
+
+
+             
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+
+                child: ValueListenableBuilder<TextEditingValue>(
+
+                  valueListenable: remarkController,
+
+                  builder: (context, value, child) {
+
+                    final bool hasText =
+                        value.text.trim().isNotEmpty;
+
+                    final int characterCount =
+                        value.text.characters.length;
+
+                    return Row(
+                      children: [
+
+                        // ========================================
+                        // NEW: AI ASSIST BUTTON VISIBILITY
+                        //
+                        // 1 = SHOW BUTTON
+                        // 0 = HIDE BUTTON
+                        // ========================================
+
+                        if (_showFutureDealerButton)
+
+                          RemarkAiButton(
+                            onPressed: disabled || !hasText
+                                ? null
+                                : _openRemarkAiAssistant,
+                          ),
+
+                        // ========================================
+                        // KEEP CHARACTER COUNTER ON RIGHT SIDE
+                        // ========================================
+
+                        const Spacer(),
+
+                        // ========================================
+                        // EXISTING CHARACTER COUNTER
+                        // ========================================
+
+                        Text(
+                          '$characterCount/$_descriptionLimit',
+
+                          style: TextStyle(
+                            fontSize: 11,
+
+                            fontWeight: FontWeight.w500,
+
+                            color: characterCount >=
+                                    _descriptionLimit
+                                ? Colors.red
+                                : context.secondaryTextColor,
+                          ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
+
+
+
           ],
         ),
       ),
@@ -3369,24 +3614,49 @@ class _FollowupHistoryDialog extends StatefulWidget {
 class _FollowupHistoryDialogState extends State<_FollowupHistoryDialog> {
   late AddDealerVisitBlock dealerVisitBloc;
 
-  @override
-  void initState() {
-    super.initState();
+  // @override
+  // void initState() {
+  //   super.initState();
 
-    // ============================================================
-    // CREATE DEALER FOLLOW-UP BLOC
-    // ============================================================
+  //   // ============================================================
+  //   // CREATE DEALER FOLLOW-UP BLOC
+  //   // ============================================================
 
-    dealerVisitBloc = sl<AddDealerVisitBlock>();
+  //   dealerVisitBloc = sl<AddDealerVisitBlock>();
 
-    debugPrint('HISTORY DEALER ID => ${widget.dealerId}');
+  //   debugPrint('HISTORY DEALER ID => ${widget.dealerId}');
 
-    // ============================================================
-    // LOAD DEALER FOLLOW-UP HISTORY
-    // ============================================================
+  //   // ============================================================
+  //   // LOAD DEALER FOLLOW-UP HISTORY
+  //   // ============================================================
 
-    dealerVisitBloc.add(GetFollowupEvent(widget.dealerId));
-  }
+  //   dealerVisitBloc.add(GetFollowupEvent(widget.dealerId));
+  // }
+
+
+@override
+void initState() {
+  super.initState();
+
+  // ==============================================
+  // CREATE DEALER FOLLOW-UP BLOC
+  // ==============================================
+
+  dealerVisitBloc = sl<AddDealerVisitBlock>();
+
+  debugPrint(
+    'HISTORY DEALER ID => ${widget.dealerId}',
+  );
+
+  // ==============================================
+  // LOAD DEALER FOLLOW-UP HISTORY
+  // ==============================================
+
+  dealerVisitBloc.add(
+    GetFollowupEvent(widget.dealerId),
+  );
+}
+
 
   @override
   void dispose() {
